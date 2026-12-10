@@ -1076,6 +1076,9 @@
         if (t && (!timeline.length || timeline[timeline.length - 1][1] !== '·' + t)) timeline.push([Math.round(performance.now()), '·' + t]);
         if (!seen.cards && document.querySelector('.activity--active .card')) { seen.cards = 1; timeline.push([Math.round(performance.now()), 'cards']); }
         if (!seen.poster && document.querySelector('.activity--active .card--loaded')) { seen.poster = 1; timeline.push([Math.round(performance.now()), 'poster']); }
+        var acts = document.querySelectorAll('.activity');
+        var st2 = 'acts:' + acts.length + (document.querySelector('.activity--active.activity--load') ? ' load' : '') + (document.querySelector('.activity--load') ? ' anyload' : '');
+        if (st2 !== seen.st) { seen.st = st2; timeline.push([Math.round(performance.now()), st2]); }
       });
       watch.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
     } catch (e) {}
@@ -1098,7 +1101,7 @@
       var act = document.querySelector('.activity--active');
       var done = !!act && !/activity--load/.test(act.className);
       settled = ready && done ? settled + 1 : 0;
-      if (settled >= 2 || (ready && Date.now() - shownAt > 4000) || asking || Date.now() - started > 30000) {
+      if (settled >= 2 || (ready && Date.now() - shownAt > 10000) || asking || Date.now() - started > 30000) {
         clearInterval(timer);
         timeline.push([Math.round(performance.now()), 'app shown']);
         setTimeout(function () { if (watch) watch.disconnect(); }, 3000);
