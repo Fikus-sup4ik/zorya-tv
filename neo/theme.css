@@ -594,3 +594,6 @@ body:not(.light--version) .extensions__item--store[data-neo-store="installed"] .
 .settings-folder.neo-set.focus .neo-set__descr {
   opacity: 0.8;
 }
+
+/* Зоря ТВ: the first screen rebuilt after plugins: no spinner over it */
+body.neo-rebuild .activity__loader { display: none !important; }

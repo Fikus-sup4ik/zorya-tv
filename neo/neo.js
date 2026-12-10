@@ -1076,6 +1076,11 @@
         var t = st && st.textContent;
         if (t && (!timeline.length || timeline[timeline.length - 1][1] !== '·' + t)) timeline.push([Math.round(performance.now()), '·' + t]);
         if (!seen.cards && document.querySelector('.activity--active .card')) { seen.cards = 1; timeline.push([Math.round(performance.now()), 'cards']); }
+        // The first cards are on the screen: away with the splash at once, not at the next check.
+        if (seen.cards && !hidden && (window.show_app || window.appready)) {
+          var a0 = document.querySelector('.activity--active');
+          if (a0 && !/activity--load/.test(a0.className)) hide();
+        }
         if (!seen.poster && document.querySelector('.activity--active .card--loaded')) { seen.poster = 1; timeline.push([Math.round(performance.now()), 'poster']); }
         var acts = document.querySelectorAll('.activity');
         var st2 = 'acts:' + acts.length + (document.querySelector('.activity--active.activity--load') ? ' load' : '') + (document.querySelector('.activity--load') ? ' anyload' : '');
@@ -1083,7 +1088,18 @@
       });
       watch.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
     } catch (e) {}
-    var timer = setInterval(function () {
+    var hidden = false;
+    var timer = 0;
+    function hide() {
+      if (hidden) return;
+      hidden = true;
+      clearInterval(timer);
+      timeline.push([Math.round(performance.now()), 'app shown']);
+      setTimeout(function () { if (watch) watch.disconnect(); }, 3000);
+      boot.classList.add('nb-hide');
+      setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
+    }
+    timer = setInterval(function () {
       var step = document.querySelector('.lp-step');
       var status = document.querySelector('.lp-status');
       var text = [step && step.textContent, status && status.textContent].filter(Boolean).join(' · ');
@@ -1105,13 +1121,7 @@
       if (act && /activity--load/.test(act.className)) sawLoad = true;
       var done = !!act && !/activity--load/.test(act.className) && (sawLoad || !!act.querySelector('.card'));
       settled = ready && done ? settled + 1 : 0;
-      if (settled >= 2 || (ready && Date.now() - shownAt > 10000) || asking || Date.now() - started > 30000) {
-        clearInterval(timer);
-        timeline.push([Math.round(performance.now()), 'app shown']);
-        setTimeout(function () { if (watch) watch.disconnect(); }, 3000);
-        boot.classList.add('nb-hide');
-        setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
-      }
+      if (settled >= 2 || (ready && Date.now() - shownAt > 10000) || asking || Date.now() - started > 30000) hide();
     }, 60);
   })();
 
