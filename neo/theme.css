@@ -1,0 +1,549 @@
+/*
+ * LAMPA NEO theme — a light layer of polish over the original Lampa interface.
+ * Layout, screens and behaviour stay Lampa's own; only colours, focus states and
+ * surfaces change. Light theme (body.light--version) is left untouched.
+ */
+:root {
+  --neo-bg: #080b12;
+  --neo-surface: #111827;
+  --neo-surface-2: #1a2233;
+  --neo-violet: #8b7cff;
+  --neo-teal: #36d6c5;
+  --neo-gloss: linear-gradient(135deg, #a597ff 0%, #8b7cff 45%, #36d6c5 100%);
+  --neo-glow: 0 0 0 0.12em rgba(255, 255, 255, 0.85), 0 0.4em 1.8em rgba(139, 124, 255, 0.55);
+}
+
+/* ---- base surfaces ---- */
+body:not(.light--version) {
+  background: var(--neo-bg) !important;
+}
+body:not(.light--version) .background {
+  background-color: var(--neo-bg);
+}
+body:not(.light--version) .wrap__left {
+  background: linear-gradient(90deg, rgba(8, 11, 18, 0.96), rgba(8, 11, 18, 0.82));
+}
+body:not(.light--version) .modal__content,
+body:not(.light--version) .settings__content,
+body:not(.light--version) .selectbox__content {
+  background-color: var(--neo-surface);
+}
+body:not(.light--version) .modal__content {
+  border: 1px solid rgba(139, 124, 255, 0.25);
+  box-shadow: 0 1.5em 4em rgba(0, 0, 0, 0.6);
+}
+
+/* ---- glossy focus for buttons, menu, tabs ---- */
+body:not(.light--version) .menu__item.focus,
+body:not(.light--version) .menu__item.traverse,
+body:not(.light--version) .menu__item.hover,
+body:not(.light--version) .head__action.focus,
+body:not(.light--version) .head__action.hover,
+body:not(.light--version) .full-start__button.focus,
+body:not(.light--version) .simple-button.focus,
+body:not(.light--version) .navigation-tabs__button.focus {
+  background: var(--neo-gloss);
+  color: #fff;
+  box-shadow: 0 0.3em 1.2em rgba(139, 124, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+body:not(.light--version) .menu__item.focus svg,
+body:not(.light--version) .head__action.focus svg,
+body:not(.light--version) .full-start__button.focus svg,
+body:not(.light--version) .simple-button.focus svg {
+  color: #fff;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+body:not(.light--version) .full-start__button {
+  background-color: rgba(17, 24, 39, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* ---- list rows: settings, selectbox ---- */
+body:not(.light--version) .settings-folder.focus,
+body:not(.light--version) .settings-param.focus,
+body:not(.light--version) .selectbox-item.focus {
+  background: linear-gradient(90deg, rgba(139, 124, 255, 0.35), rgba(54, 214, 197, 0.12));
+  box-shadow: inset 0.25em 0 0 var(--neo-violet);
+}
+
+/* ---- cards ---- */
+body:not(.light--version) .card__img {
+  background-color: var(--neo-surface-2);
+}
+body:not(.light--version) .card.focus .card__view::after,
+body:not(.light--version) .card.hover .card__view::after {
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 1.6em rgba(139, 124, 255, 0.6), 0 0 0.6em rgba(54, 214, 197, 0.35);
+}
+body:not(.light--version) .card.focus .card__view::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 45%;
+  border-radius: 1em 1em 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+body:not(.light--version) .card__type {
+  background: var(--neo-gloss);
+  color: #fff;
+}
+body:not(.light--version) .card__vote {
+  background: rgba(8, 11, 18, 0.72);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+/* ---- section titles ---- */
+body:not(.light--version) .items-line__title {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* ---- glossy logo in the start-up loader ---- */
+.welcome img,
+.head__logo-icon img {
+  filter: drop-shadow(0 0.3em 1.2em rgba(139, 124, 255, 0.45));
+}
+
+/* ======================================================= NEO extension (neo.js) */
+
+/* ---- background modes ---- */
+body.neo-bg--dark:not(.light--version) .background { filter: brightness(0.32) saturate(0.55); }
+body.neo-bg--black:not(.light--version) { background: #000 !important; }
+body.neo-bg--black:not(.light--version) .background { opacity: 0 !important; }
+body.neo-bg--dark .full-start__background.loaded { opacity: 0.22; }
+body.neo-bg--black .full-start__background.loaded { opacity: 0.14; }
+body.neo-bg--black:not(.light--version) .wrap__left { background: rgba(0, 0, 0, 0.92); }
+
+/* ---- glass panels ---- */
+body.neo-glass:not(.light--version) .settings__content,
+body.neo-glass:not(.light--version) .selectbox__content,
+body.neo-glass:not(.light--version) .modal__content {
+  background-color: rgba(17, 24, 39, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+}
+body.neo-glass:not(.light--version) .wrap__left {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* ---- focus zoom ---- */
+body.neo-zoom .card .card__view { transition: transform 0.18s ease-out; }
+body.neo-zoom .card.focus .card__view { transform: scale(1.06); }
+
+/* ---- menu icon styles ---- */
+body.neo-icons--neon .menu__ico,
+body.neo-icons--neon .head__action:not(.focus) svg { color: var(--neo-violet); }
+body.neo-icons--neon .menu__ico svg,
+body.neo-icons--neon .menu__ico img { filter: drop-shadow(0 0 0.35em rgba(var(--neo-accent-rgb), 0.85)); }
+body.neo-icons--neon .menu__item.focus .menu__ico { color: #fff; }
+
+body.neo-icons--color .menu__ico {
+  width: 2.1em; height: 2.1em; margin-right: 1.2em; border-radius: 0.6em; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  background: hsl(var(--neo-h, 250), 70%, 58%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0.2em 0.6em rgba(0, 0, 0, 0.35);
+}
+body.neo-icons--color .menu__ico svg, body.neo-icons--color .menu__ico img { width: 1.2em; height: 1.2em; }
+body.neo-icons--color .menu__item:nth-child(8n+1) .menu__ico { --neo-h: 250; }
+body.neo-icons--color .menu__item:nth-child(8n+2) .menu__ico { --neo-h: 200; }
+body.neo-icons--color .menu__item:nth-child(8n+3) .menu__ico { --neo-h: 170; }
+body.neo-icons--color .menu__item:nth-child(8n+4) .menu__ico { --neo-h: 140; }
+body.neo-icons--color .menu__item:nth-child(8n+5) .menu__ico { --neo-h: 35; }
+body.neo-icons--color .menu__item:nth-child(8n+6) .menu__ico { --neo-h: 0; }
+body.neo-icons--color .menu__item:nth-child(8n+7) .menu__ico { --neo-h: 320; }
+body.neo-icons--color .menu__item:nth-child(8n+8) .menu__ico { --neo-h: 280; }
+body.neo-icons--color .menu__item.focus .menu__ico { background: rgba(255, 255, 255, 0.25); }
+
+body.neo-icons--gradient .menu__ico {
+  width: 2.1em; height: 2.1em; margin-right: 1.2em; border-radius: 50%; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--neo-gloss);
+  box-shadow: 0 0.2em 0.8em rgba(var(--neo-accent-rgb), 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+body.neo-icons--gradient .menu__ico svg, body.neo-icons--gradient .menu__ico img { width: 1.15em; height: 1.15em; }
+body.neo-icons--gradient .menu__item.focus .menu__ico { background: rgba(255, 255, 255, 0.25); box-shadow: none; }
+
+body.neo-icons--mono .menu__ico { opacity: 0.55; }
+body.neo-icons--mono .menu__ico img { filter: grayscale(1); }
+body.neo-icons--mono .menu__item.focus .menu__ico { opacity: 1; }
+
+/* ---- "Новинка" / "Скоро" badges ---- */
+.neo-badge {
+  position: absolute; z-index: 3; top: 0.55em; left: 0.55em;
+  padding: 0.3em 0.6em; border-radius: 0.5em;
+  font-size: 0.85em; font-weight: 700; letter-spacing: 0.02em; color: #fff;
+  background: var(--neo-gloss);
+  box-shadow: 0 0.2em 0.7em rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+.neo-badge--soon { background: linear-gradient(135deg, #ffb347, #ff6a5c); }
+.neo-full-badge {
+  display: inline-block; margin-right: 0.8em; padding: 0.35em 0.8em; border-radius: 0.5em;
+  font-size: 0.9em; font-weight: 700; color: #fff; text-transform: uppercase; letter-spacing: 0.06em;
+  background: var(--neo-gloss); vertical-align: middle;
+  box-shadow: 0 0.2em 0.8em rgba(var(--neo-accent-rgb), 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.neo-full-badge.neo-badge--soon { background: linear-gradient(135deg, #ffb347, #ff6a5c); }
+
+/* ---- coloured ratings ---- */
+body.neo-rating .card__vote.neo-rate--high { color: #4ade80; }
+body.neo-rating .card__vote.neo-rate--mid { color: #facc15; }
+body.neo-rating .card__vote.neo-rate--low { color: #f87171; }
+body.neo-rating .full-start__rate.neo-rate--high > div:first-child { color: #4ade80; }
+body.neo-rating .full-start__rate.neo-rate--mid > div:first-child { color: #facc15; }
+body.neo-rating .full-start__rate.neo-rate--low > div:first-child { color: #f87171; }
+
+/* ---- "ends at" ---- */
+.neo-endtime {
+  margin: 0.45em; padding: 0.25em 0.7em; border-radius: 0.5em;
+  background: rgba(var(--neo-accent-rgb), 0.22); border: 1px solid rgba(var(--neo-accent-rgb), 0.5);
+  font-size: 0.95em;
+}
+
+/* ======================================================= v2: turbo, head button, full card */
+
+/* ---- hidden by LAMPA NEO: console and Shots ---- */
+.menu__item[data-action="console"],
+.menu__item[data-action="shots"] { display: none !important; }
+
+/* ---- turbo: drop expensive GPU effects ---- */
+body.neo-turbo .wrap__left,
+body.neo-turbo .full-start__button,
+body.neo-turbo .card__vote {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.neo-turbo.neo-glass .settings__content,
+body.neo-turbo.neo-glass .selectbox__content,
+body.neo-turbo.neo-glass .modal__content {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgba(17, 24, 39, 0.97);
+}
+body.neo-turbo .card .card__view { transition-duration: 0.12s; }
+
+/* ---- NEO head button ---- */
+.neo-head-btn { display: flex; align-items: center; justify-content: center; }
+.neo-head-btn svg { width: 1.5em; height: 1.5em; color: var(--neo-violet); }
+.neo-head-btn.focus svg, .neo-head-btn.hover svg { color: #fff; }
+
+/* ---- full card ---- */
+body:not(.light--version) .full-start-new__poster {
+  border-radius: 1.2em;
+  background-color: var(--neo-surface-2);
+  box-shadow: 0 1.5em 3em rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+body:not(.light--version) .full-start-new__poster::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0; height: 40%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+body:not(.light--version) .full-start-new__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-shadow: 0 0.08em 0.6em rgba(0, 0, 0, 0.6);
+}
+body:not(.light--version) .full-start-new__tagline {
+  color: rgba(255, 255, 255, 0.75);
+  font-style: italic;
+}
+body:not(.light--version) .full-start__rate,
+body:not(.light--version) .full-start__pg,
+body:not(.light--version) .full-start__status {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.6em;
+}
+body:not(.light--version) .full-start-new__details > span:not(.neo-endtime):not(.full-start-new__split) {
+  color: rgba(255, 255, 255, 0.85);
+}
+body:not(.light--version) .full-start-new__buttons .full-start__button {
+  border-radius: 1.1em;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: transform 0.15s ease-out;
+}
+body:not(.light--version) .full-start-new__buttons .full-start__button.focus {
+  transform: translateY(-0.12em) scale(1.04);
+}
+/* the first button (play) is always highlighted */
+body:not(.light--version) .full-start-new__buttons .full-start__button:first-child:not(.focus) {
+  background: rgba(var(--neo-accent-rgb), 0.28);
+  border-color: rgba(var(--neo-accent-rgb), 0.6);
+}
+body.neo-labels .full-start-new__buttons .full-start__button:not(.focus) span { display: inline; }
+body.neo-labels .full-start-new__buttons .full-start__button span { margin-left: 0.5em; font-size: 0.85em; }
+body:not(.light--version) .full-start-new__reactions > div,
+body:not(.light--version) .full-start-new__reactions .reaction {
+  border-radius: 1em;
+}
+
+/* ======================================================= v3: performance (turbo) */
+/* Large blurred shadows and filters are repainted on every focus move on TV GPUs and fight
+   with interface plugins; turbo keeps colours and gradients but drops the costly parts. */
+body.neo-turbo .card.focus .card__view::after,
+body.neo-turbo .card.hover .card__view::after { box-shadow: none !important; }
+body.neo-turbo .card.focus .card__view::before { display: none !important; }
+body.neo-turbo .menu__item.focus,
+body.neo-turbo .head__action.focus,
+body.neo-turbo .full-start__button.focus,
+body.neo-turbo .simple-button.focus,
+body.neo-turbo .navigation-tabs__button.focus { box-shadow: none !important; text-shadow: none !important; }
+body.neo-turbo .menu__item.focus svg,
+body.neo-turbo .head__action.focus svg,
+body.neo-turbo .full-start__button.focus svg,
+body.neo-turbo .simple-button.focus svg,
+body.neo-turbo.neo-icons--neon .menu__ico svg,
+body.neo-turbo.neo-icons--neon .menu__ico img,
+body.neo-turbo .welcome img,
+body.neo-turbo .head__logo-icon img { filter: none !important; }
+body.neo-turbo .neo-badge,
+body.neo-turbo .neo-full-badge,
+body.neo-turbo.neo-icons--color .menu__ico,
+body.neo-turbo.neo-icons--gradient .menu__ico,
+body.neo-turbo .full-start-new__poster,
+body.neo-turbo .modal__content { box-shadow: none !important; }
+body.neo-turbo .full-start-new__title { text-shadow: none; }
+body.neo-turbo .full-start-new__buttons .full-start__button { transition: none; }
+body.neo-turbo .full-start-new__buttons .full-start__button.focus { transform: none; }
+body.neo-turbo .full-start__button { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* ---- «Расширения»: clearer plugin cards (layout and navigation stay Lampa's) ---- */
+body:not(.light--version) .extensions {
+  background: radial-gradient(60em 30em at 15% 0%, rgba(139, 124, 255, 0.16), transparent 70%),
+              radial-gradient(50em 30em at 100% 100%, rgba(54, 214, 197, 0.10), transparent 70%),
+              var(--neo-bg);
+}
+body:not(.light--version) .extensions .neo-ext-hint {
+  padding: 0 1.5em 1.2em;
+  margin-top: -0.6em;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.9em;
+}
+body:not(.light--version) .extensions__block-title {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+body:not(.light--version) .extensions .neo-ext-count:not(:empty) {
+  margin-left: 0.6em;
+  padding: 0.15em 0.6em;
+  border-radius: 1em;
+  font-size: 0.7em;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(139, 124, 255, 0.35);
+}
+body:not(.light--version) .extensions__block-add {
+  background: rgba(139, 124, 255, 0.08);
+  border: 0.12em dashed rgba(139, 124, 255, 0.55);
+  min-width: 13em;
+  justify-content: center;
+}
+body:not(.light--version) .extensions__block-add.focus {
+  background: rgba(139, 124, 255, 0.22);
+}
+body:not(.light--version) .extensions .neo-ext-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+body:not(.light--version) .extensions .neo-ext-add__plus {
+  width: 1.6em;
+  height: 1.6em;
+  line-height: 1.5em;
+  border-radius: 50%;
+  font-size: 1.6em;
+  font-weight: 300;
+  color: #fff;
+  background: var(--neo-gloss);
+  margin-bottom: 0.35em;
+}
+body:not(.light--version) .extensions .neo-ext-add__title {
+  font-size: 1.05em;
+  font-weight: 600;
+}
+body:not(.light--version) .extensions .neo-ext-add__sub {
+  margin-top: 0.2em;
+  font-size: 0.8em;
+  color: rgba(255, 255, 255, 0.5);
+}
+body:not(.light--version) .extensions__item[data-neo-state] {
+  position: relative;
+  overflow: visible;
+  min-width: 15em;
+  background: linear-gradient(160deg, rgba(36, 44, 64, 0.95), rgba(20, 26, 40, 0.95));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.35);
+}
+body:not(.light--version) .extensions__item[data-neo-state]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1em;
+  bottom: 1em;
+  width: 0.22em;
+  border-radius: 0 0.2em 0.2em 0;
+  background: var(--neo-ext-color, #8b7cff);
+}
+body:not(.light--version) .extensions__item[data-neo-state="ok"]   { --neo-ext-color: #36d6c5; }
+body:not(.light--version) .extensions__item[data-neo-state="on"]   { --neo-ext-color: #8b7cff; }
+body:not(.light--version) .extensions__item[data-neo-state="wait"] { --neo-ext-color: #a597ff; }
+body:not(.light--version) .extensions__item[data-neo-state="err"]  { --neo-ext-color: #ff5d73; }
+body:not(.light--version) .extensions__item[data-neo-state="off"]  { --neo-ext-color: #5b6478; }
+body:not(.light--version) .extensions__item[data-neo-state="off"] .extensions__item-name,
+body:not(.light--version) .extensions__item[data-neo-state="off"] .neo-ext-host {
+  opacity: 0.55;
+}
+body:not(.light--version) .extensions__item[data-neo-state] .extensions__item-name {
+  font-weight: 600;
+  white-space: nowrap;
+  margin-bottom: 0.35em;
+}
+body:not(.light--version) .extensions__item.neo-ext--link .extensions__item-descr {
+  display: none;
+}
+body:not(.light--version) .extensions .neo-ext-host {
+  font-size: 0.84em;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body:not(.light--version) .extensions__item[data-neo-state] .extensions__item-code,
+body:not(.light--version) .extensions__item[data-neo-state] .extensions__item-status,
+body:not(.light--version) .extensions__item[data-neo-state] .extensions__item-disabled,
+body:not(.light--version) .extensions__item[data-neo-state] .extensions__item-error {
+  display: none;
+}
+body:not(.light--version) .extensions .neo-ext-state {
+  display: inline-flex;
+  align-items: center;
+  margin-right: auto;
+  padding: 0.25em 0.7em;
+  border-radius: 1em;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: var(--neo-ext-color, #8b7cff);
+  background: rgba(255, 255, 255, 0.06);
+  order: -1;
+}
+body:not(.light--version) .extensions .neo-ext-state::before {
+  content: "";
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+}
+body:not(.light--version) .extensions__item[data-neo-state] .extensions__item-footer {
+  gap: 0.5em;
+}
+body:not(.light--version) .extensions__item[data-neo-state] .extensions__item-proto {
+  margin-right: 0;
+}
+body:not(.light--version) .extensions__item.focus::after,
+body:not(.light--version) .extensions__block-add.focus::after {
+  border-color: transparent;
+  box-shadow: var(--neo-glow);
+}
+
+/* ---- LAMPA NEO plugin store cards ---- */
+body:not(.light--version) .extensions__item--store {
+  background: linear-gradient(170deg, rgba(30, 37, 56, 0.96), rgba(17, 22, 34, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.35);
+  overflow: visible;
+}
+body:not(.light--version) .extensions__item--store .extensions__item-imagebox {
+  border-radius: 1em 1em 0 0;
+}
+body:not(.light--version) .extensions__item--store .extensions__item-letter {
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 0.15em 0.8em rgba(0, 0, 0, 0.45);
+}
+body:not(.light--version) .extensions__item--store .extensions__item-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 0.3em;
+}
+body:not(.light--version) .extensions__item--store .extensions__item-descr.hide {
+  display: block !important;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.8em;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 0;
+}
+body:not(.light--version) .extensions__item--store .extensions__item-footer {
+  padding-top: 0.7em;
+}
+body:not(.light--version) .extensions .neo-ext-get {
+  padding: 0.25em 0.8em;
+  border-radius: 1em;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #fff;
+  background: var(--neo-gloss);
+}
+body:not(.light--version) .extensions__item--store[data-neo-store="installed"] .neo-ext-get {
+  color: #36d6c5;
+  background: rgba(54, 214, 197, 0.12);
+}
+
+/* ---- store icons: app-style tiles instead of letters ---- */
+.extensions__item--store.neo-ext--icon .extensions__item-letter,
+.extensions__item--store.neo-ext--icon .extensions__item-icon,
+.extensions__item--store.neo-ext--icon .extensions__item-loader {
+  display: none !important;
+}
+.extensions__item--store .extensions__item-imagebox {
+  position: relative;
+}
+.extensions .neo-ext-icon {
+  --neo-ic: #8b7cff;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3.4em;
+  height: 3.4em;
+  margin: -1.7em 0 0 -1.7em;
+  border-radius: 0.95em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(135deg, var(--neo-ic), rgba(8, 11, 18, 0.55) 160%);
+  background-color: var(--neo-ic);
+  box-shadow: 0 0.5em 1.4em rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  transition: transform 0.2s ease;
+}
+.extensions .neo-ext-icon svg {
+  width: 1.9em;
+  height: 1.9em;
+  filter: drop-shadow(0 0.08em 0.15em rgba(0, 0, 0, 0.35));
+}
+.extensions__item--store.focus .neo-ext-icon {
+  transform: scale(1.08);
+}

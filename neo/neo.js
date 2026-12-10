@@ -1,0 +1,1049 @@
+/*
+ * LAMPA NEO — built-in extension for the original Lampa interface.
+ * Adds a "LAMPA NEO" section to Settings and features absent from stock Lampa:
+ *   background modes, accent colours, menu icon styles, "Новинка"/"Скоро" badges,
+ *   coloured ratings, focus zoom, glass panels, "ends at" time, random movie,
+ *   sleep timer.
+ * Uses only Lampa's public plugin API (window.Lampa), so Lampa updates and other plugins keep working.
+ */
+(function () {
+  'use strict';
+
+  var DAY = 86400000;
+
+  var ACCENTS = {
+    violet: ['#8b7cff', '#36d6c5', 'Фиолетовый'],
+    teal: ['#2ec4b6', '#7cc8ff', 'Бирюзовый'],
+    blue: ['#4c8dff', '#7ce0ff', 'Синий'],
+    red: ['#ff4d6d', '#ff9f43', 'Красный'],
+    orange: ['#ff9f1c', '#ffd166', 'Оранжевый'],
+    green: ['#22c55e', '#a3e635', 'Зелёный'],
+    pink: ['#ff5fa2', '#b07cff', 'Розовый'],
+    gold: ['#f5c451', '#ff8a5b', 'Золотой']
+  };
+
+  var ICON_RANDOM = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg>';
+  var ICON_NEO = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4L12 2z" fill="currentColor"/><path d="M19 15l1 2.2 2.2 1-2.2 1L19 21.4l-1-2.2-2.2-1 2.2-1L19 15z" fill="currentColor"/></svg>';
+
+
+
+  /* ------------------------------------------------------------ without CUB extras */
+
+  // LAMPA NEO keeps the CUB account (sign-in, sync of bookmarks and history) and drops the rest of
+  // CUB: the CUB extension store (replaced by LAMPA NEO's own, see hookStore), «Лента», «Персоны», «Подписки», «Релизы», «Аниме», CUB «Спорт»,
+  // reactions, discussions, AI search and friends. These are Lampa's own switches; they must be
+  // set before app.min.js reads them, and this file loads first.
+  (function withoutCub() {
+    var s = window.lampa_settings = window.lampa_settings || {};
+    s.feed = false;
+    s.services = false;
+    var off = s.disable_features = s.disable_features || {};
+    ['persons', 'subscribe', 'reactions', 'discuss', 'ai', 'friends'].forEach(function (k) { off[k] = true; });
+  })();
+
+  // BLUE BUTTON comes with LAMPA NEO: added once to the user's plugins on the first start.
+  // If the user removes it later, it stays removed.
+  (function seedPlugins() {
+    var SEED = [{ url: 'https://fikus-sup4ik.github.io/sinia_knopka.io/blue_button', status: 1, name: 'BLUE BUTTON', author: '@fikus-sup4ik' }];
+    try {
+      if (localStorage.getItem('neo_seeded_v1')) return;
+      var list = JSON.parse(localStorage.getItem('plugins') || '[]');
+      if (!Array.isArray(list)) list = [];
+      SEED.forEach(function (p) {
+        var have = list.some(function (a) { return (typeof a === 'string' ? a : a && a.url) === p.url; });
+        if (!have) list.push(p);
+      });
+      localStorage.setItem('plugins', JSON.stringify(list));
+      localStorage.setItem('neo_seeded_v1', '1');
+    } catch (e) {}
+  })();
+
+  // The plugin store in «Расширения» is LAMPA NEO's own catalog (neo/store.json), not CUB's.
+  // Lampa asks its CUB source for the store; this answers with the local catalog.
+  var storeIndex = {};
+
+  function indexStore(data) {
+    (data && data.results || []).forEach(function (cat) {
+      (cat.results || []).forEach(function (it) { if (it && it.name) storeIndex[it.name] = it; });
+    });
+  }
+
+  function hookStore() {
+    var cub = Lampa.Api && Lampa.Api.sources && Lampa.Api.sources.cub;
+    if (!cub || cub.__neoStore) return;
+    cub.__neoStore = true;
+    cub.extensions = function (call) {
+      var x = new XMLHttpRequest();
+      var done = false;
+      var finish = function (data) { if (!done) { done = true; call(data); } };
+      x.open('GET', './neo/store.json', true);
+      x.onload = function () {
+        var data;
+        try { data = JSON.parse(x.responseText); } catch (e) { data = { results: [] }; }
+        indexStore(data);
+        finish(data);
+      };
+      x.onerror = function () { finish({ results: [] }); };
+      x.send();
+    };
+  }
+
+  // Menu items that only open CUB catalogs (Lampa has no switch for them).
+  var CUB_MENU = ['relise', 'anime', 'feed', 'myperson', 'subscribes'];
+
+  function dropCubMenu(root) {
+    if (!root) return;
+    var el = root.jquery ? root[0] : root;
+    if (!el || !el.querySelectorAll) return;
+    CUB_MENU.forEach(function (a) {
+      var items = el.querySelectorAll('.menu__item[data-action="' + a + '"]');
+      for (var i = 0; i < items.length; i++) items[i].parentNode.removeChild(items[i]);
+    });
+  }
+
+  function cubOff(name) {
+    var s = window.lampa_settings || {};
+    return !!(s.disable_features && s.disable_features[name]);
+  }
+
+  /* ------------------------------------------------------------ remote OK = one action */
+
+  // Android WebView turns the remote's OK (Enter) into an extra native click on whatever element
+  // holds DOM focus (often a plugin logo or a hidden menu item). Lampa already acts on the Enter
+  // key itself, so that second, keyboard-generated click is swallowed. Real mouse/touch clicks
+  // are preceded by pointer events and pass through untouched.
+  (function guardKeyboardClicks() {
+    var lastEnter = 0;
+    var lastPointer = 0;
+    window.addEventListener('keydown', function (e) {
+      if (e.keyCode === 13 || e.keyCode === 23) lastEnter = Date.now();
+    }, true);
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(function (t) {
+      window.addEventListener(t, function () { lastPointer = Date.now(); }, true);
+    });
+    window.addEventListener('click', function (e) {
+      var now = Date.now();
+      var tag = e.target && e.target.tagName;
+      if (now - lastEnter < 700 && now - lastPointer > 700 && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+    }, true);
+  })();
+
+  /* ------------------------------------------------------------ turbo: early hooks */
+
+  // Runs before app.min.js: Lampa pulls some optional modules from the CUB server on start.
+  // In turbo mode (default) Shots and the Engineer debug module are not loaded at all.
+  var BLOCKED = [/\/plugin\/shots\b/, /\/plugin\/engineer\b/];
+
+  function turboOn() {
+    var v = localStorage.getItem('neo_turbo');
+    return v === null || v === 'true';
+  }
+
+  /* ------------------------------------------------------------ startup: work after the first screen */
+
+  // Lampa starts the player libraries (hls.js, dash.js, qrcode) and two CUB service plugins while
+  // it builds the first screen; they are needed only for playback. The patched app.min.js hands
+  // them to neoDefer, which runs them once the first screen has its cards (at most 4 s later).
+  (function deferQueue() {
+    var queue = [];
+    var done = false;
+    function flush() {
+      if (done) return;
+      done = true;
+      queue.splice(0).forEach(function (f) {
+        try { f(); } catch (e) { console.error('NEO', 'deferred start failed', e); }
+      });
+    }
+    window.neoDefer = function (f) {
+      if (done) return f();
+      queue.push(f);
+      if (queue.length > 1) return;
+      var started = Date.now();
+      (function wait() {
+        var shown = document.querySelector('.activity--active .card, .activity--active .empty');
+        if (shown) setTimeout(flush, 400);
+        else if (Date.now() - started > 4000) flush();
+        else setTimeout(wait, 100);
+      })();
+    };
+  })();
+
+  // Plugin scripts are fetched only after Lampa's start-up checks. Their addresses from the
+  // previous start are known, so the download starts with the page; Lampa then inserts the very
+  // same <script> and the browser uses the response it already has (nothing runs twice).
+  var PRELOAD_KEY = 'neo_boot_scripts';
+  var bootScripts = [];
+
+  (function preloadPlugins() {
+    var list;
+    try { list = JSON.parse(localStorage.getItem(PRELOAD_KEY) || '[]'); } catch (e) { list = []; }
+    if (!Array.isArray(list) || !turboOn()) return;
+    list.slice(0, 12).forEach(function (src) {
+      if (typeof src !== 'string' || !/^https?:\/\//.test(src)) return;
+      var link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'script';
+      link.href = src;
+      document.head.appendChild(link);
+    });
+  })();
+
+  function rememberBootScript(src) {
+    if (window.appready || !/^https?:\/\//.test(src) || src.indexOf(location.origin + '/') === 0) return;
+    if (bootScripts.indexOf(src) < 0) bootScripts.push(src);
+  }
+
+  function saveBootScripts() {
+    try { localStorage.setItem(PRELOAD_KEY, JSON.stringify(bootScripts.slice(0, 12))); } catch (e) {}
+  }
+
+  function blockScript(node) {
+    if (!node || node.tagName !== 'SCRIPT' || !node.src || !turboOn()) return false;
+    // Lampa adds "reset=<random>" to every plugin URL, so plugins are downloaded again on each
+    // start. Without it the WebView's HTTP cache serves them instantly (and revalidates them).
+    if (/[?&]reset=0\.\d+/.test(node.src)) {
+      node.src = node.src.replace(/([?&])reset=0\.\d+&?/, '$1').replace(/[?&]$/, '');
+    }
+    for (var i = 0; i < BLOCKED.length; i++) {
+      if (BLOCKED[i].test(node.src)) {
+        // Report success so Lampa's loader continues as if the module were present.
+        setTimeout(function () { if (node.onload) node.onload({ type: 'load', target: node }); }, 0);
+        return true;
+      }
+    }
+    rememberBootScript(node.src);
+    return false;
+  }
+
+  (function hookScripts() {
+    var append = Node.prototype.appendChild;
+    var insert = Node.prototype.insertBefore;
+    Node.prototype.appendChild = function (child) {
+      return blockScript(child) ? child : append.call(this, child);
+    };
+    Node.prototype.insertBefore = function (child, ref) {
+      return blockScript(child) ? child : insert.call(this, child, ref);
+    };
+  })();
+
+  /* ------------------------------------------------------------ early database open */
+
+  // On a TV the first open of Lampa's IndexedDB cache costs ~0.3 s (the storage backend starts).
+  // It is opened here, while the 2.6 MB of Lampa's code is still loading and compiling, so that
+  // Lampa's own open later finds it ready. Same name and version as Lampa's Cache; nothing is
+  // created here: a database that would need an upgrade is left to Lampa.
+  (function warmDatabase() {
+    try {
+      var req = window.indexedDB && window.indexedDB.open('lampa_cache', 7);
+      if (!req) return;
+      req.onupgradeneeded = function (e) { try { e.target.transaction.abort(); } catch (x) {} };
+      req.onsuccess = function (e) {
+        var db = e.target.result;
+        // Keep it open until Lampa has opened its own connection, then let it go.
+        setTimeout(function () { try { db.close(); } catch (x) {} }, 15000);
+      };
+      req.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); };
+    } catch (e) {}
+  })();
+
+  /* ------------------------------------------------------------ images through the Rust cache */
+
+  // Lampa builds TMDB image URLs as "t/p/<size>/<file>". In LAMPA NEO they are served by the
+  // native shell (disk cache + retries), which is much faster and survives flaky links.
+  var IMG_RE = /^t\/p\/(w\d+|h\d+|original)\/+([A-Za-z0-9_\-]+\.(?:jpg|jpeg|png|webp|svg))$/;
+
+  var ANDROID = /Android/i.test(navigator.userAgent);
+  // iPhone / iPad (iPadOS reports itself as a Mac with touch). WKWebView serves the shell's
+  // schemes as "neoimg://", not "http://neoimg.localhost", so images go direct there.
+  var IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  var failedImages = {};
+
+  function hookImages() {
+    var tmdb = Lampa.TMDB;
+    if (!tmdb || tmdb.__neo) return;
+    var original = tmdb.image;
+    var broken = tmdb.broken;
+    // Lampa reports every image that failed to load; remember it so the retry goes through the cache.
+    tmdb.broken = function (src) {
+      if (typeof src === 'string') failedImages[src.split('?')[0]] = true;
+      return broken ? broken.apply(this, arguments) : undefined;
+    };
+    tmdb.image = function (url) {
+      var direct = original.apply(this, arguments);
+      var m = typeof url === 'string' && url.match(IMG_RE);
+      if (!m || IOS || !window.__TAURI_INTERNALS__ || !on('neo_img_cache')) return direct;
+      // Windows: always through the disk cache (fast WebView2 scheme handler).
+      // Android: the WebView's own network stack is quicker, so the cache only rescues failed images.
+      if (ANDROID && !failedImages[String(direct).split('?')[0]]) return direct;
+      return 'http://neoimg.localhost/' + m[1] + '/' + m[2];
+    };
+    tmdb.__neo = true;
+  }
+
+
+  function field(name) {
+    return Lampa.Storage.field(name);
+  }
+
+  function on(name) {
+    var v = Lampa.Storage.get(name, true);
+    return v === true || v === 'true';
+  }
+
+  /* ------------------------------------------------------------ appearance */
+
+  function applyLook() {
+    var body = document.body;
+    var bg = field('neo_background') || 'dark';
+    var icons = field('neo_icons') || 'neon';
+    var accent = ACCENTS[field('neo_accent')] || ACCENTS.violet;
+
+    body.className = body.className.replace(/\bneo-(bg|icons)--\S+/g, '').trim();
+    body.classList.add('neo-bg--' + bg, 'neo-icons--' + icons);
+    body.classList.toggle('neo-zoom', Lampa.Storage.get('neo_zoom', false) === true || Lampa.Storage.get('neo_zoom', false) === 'true');
+    body.classList.toggle('neo-glass', on('neo_glass'));
+    body.classList.toggle('neo-rating', on('neo_rating_colors'));
+    body.classList.toggle('neo-labels', on('neo_full_labels'));
+    body.classList.toggle('neo-turbo', on('neo_turbo'));
+
+    var root = document.documentElement.style;
+    root.setProperty('--neo-violet', accent[0]);
+    root.setProperty('--neo-teal', accent[1]);
+    root.setProperty('--neo-gloss', 'linear-gradient(135deg, ' + lighten(accent[0]) + ' 0%, ' + accent[0] + ' 45%, ' + accent[1] + ' 100%)');
+    root.setProperty('--neo-accent-rgb', hexRgb(accent[0]));
+
+    redecorateAll();
+  }
+
+  function hexRgb(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(', ');
+  }
+
+  function lighten(hex) {
+    var c = hexRgb(hex).split(', ').map(function (v) {
+      return Math.round(+v + (255 - v) * 0.3);
+    });
+    return 'rgb(' + c.join(',') + ')';
+  }
+
+  /* ------------------------------------------------------------ cards */
+
+  function releaseDate(data) {
+    var d = data && (data.release_date || data.first_air_date);
+    if (!d || !/^\d{4}-\d{2}-\d{2}/.test(d)) return null;
+    return new Date(d.slice(0, 10) + 'T00:00:00');
+  }
+
+  /** 'new' (released within N days), 'soon' (not yet released) or ''. */
+  function freshness(data) {
+    var date = releaseDate(data);
+    if (!date) return '';
+    var age = Date.now() - date.getTime();
+    if (age < 0) return 'soon';
+    return age <= (parseInt(field('neo_new_days'), 10) || 45) * DAY ? 'new' : '';
+  }
+
+  function badgeHtml(kind) {
+    return kind === 'soon' ? 'Скоро' : 'Новинка';
+  }
+
+  function decorateCard(card) {
+    var view = card.querySelector('.card__view');
+    if (!view) return;
+
+    var old = view.querySelector('.neo-badge');
+    var kind = on('neo_new_badge') ? freshness(card.card_data) : '';
+    if (old && (!kind || old.getAttribute('data-kind') !== kind)) {
+      old.remove();
+      old = null;
+    }
+    if (kind && !old) {
+      var b = document.createElement('div');
+      b.className = 'neo-badge neo-badge--' + kind;
+      b.setAttribute('data-kind', kind);
+      b.textContent = badgeHtml(kind);
+      view.appendChild(b);
+    }
+
+    var vote = card.querySelector('.card__vote');
+    if (vote) rateClass(vote, parseFloat(vote.textContent));
+  }
+
+  function rateClass(el, value) {
+    el.classList.remove('neo-rate--high', 'neo-rate--mid', 'neo-rate--low');
+    if (isNaN(value) || value <= 0) return;
+    el.classList.add(value >= 7.5 ? 'neo-rate--high' : value >= 6 ? 'neo-rate--mid' : 'neo-rate--low');
+  }
+
+  // Cards are decorated in small batches: the observer callback only raises a flag, and a
+  // throttled pass walks the live collection skipping cards already handled. Interface plugins
+  // that rebuild the DOM constantly (sliders, heroes) then cost next to nothing.
+  var cards = null;
+  var dirty = false;
+
+  function decoratePass() {
+    dirty = false;
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      if (c.__neo === undefined && c.card_data !== undefined) {
+        c.__neo = true;
+        decorateCard(c);
+      }
+    }
+  }
+
+  function watchCards() {
+    cards = document.getElementsByClassName('card');
+    new MutationObserver(function () {
+      if (dirty) return;
+      dirty = true;
+      setTimeout(decoratePass, 250);
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  function redecorateAll() {
+    if (!cards) return;
+    for (var i = 0; i < cards.length; i++) decorateCard(cards[i]);
+  }
+
+  /* ------------------------------------------------------------ full card */
+
+  function pad(n) {
+    return n < 10 ? '0' + n : '' + n;
+  }
+
+  function onFull(e) {
+    if (e.type !== 'complite' || !e.data || !e.data.movie) return;
+    var movie = e.data.movie;
+    var body = e.body && e.body[0] ? e.body[0] : null;
+    if (!body) return;
+
+    var head = body.querySelector('.full-start-new__head') || body.querySelector('.full-start__head');
+    var kind = on('neo_new_badge') ? freshness(movie) : '';
+    if (head && kind && !head.querySelector('.neo-full-badge')) {
+      var badge = document.createElement('span');
+      badge.className = 'neo-full-badge neo-badge--' + kind;
+      badge.textContent = badgeHtml(kind);
+      head.insertBefore(badge, head.firstChild);
+    }
+
+    var rate = body.querySelector('.rate--tmdb > div');
+    if (rate && on('neo_rating_colors')) rateClass(rate.parentNode, parseFloat(rate.textContent));
+
+    if (on('neo_end_time') && movie.runtime && !movie.number_of_seasons) {
+      var details = body.querySelector('.full-start-new__details') || body.querySelector('.full-start__details');
+      if (details && !details.querySelector('.neo-endtime')) {
+        var end = new Date(Date.now() + movie.runtime * 60000);
+        var span = document.createElement('span');
+        span.className = 'neo-endtime';
+        span.textContent = 'Закончится в ' + pad(end.getHours()) + ':' + pad(end.getMinutes());
+        details.appendChild(span);
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------ random movie */
+
+  function openRandom() {
+    var lang = Lampa.Storage.get('language', 'ru');
+    var page = 1 + Math.floor(Math.random() * 25);
+    var url = Lampa.TMDB.api('discover/movie?api_key=' + Lampa.TMDB.key() + '&language=' + lang +
+      '&sort_by=popularity.desc&vote_count.gte=400&vote_average.gte=6.5&page=' + page);
+    Lampa.Noty.show('Ищу фильм на вечер…');
+    var network = new Lampa.Reguest();
+    network.silent(url, function (json) {
+      var list = (json && json.results || []).filter(function (m) { return m.poster_path; });
+      if (!list.length) return Lampa.Noty.show('Не удалось подобрать фильм, попробуйте ещё раз');
+      var movie = list[Math.floor(Math.random() * list.length)];
+      Lampa.Activity.push({
+        url: '',
+        component: 'full',
+        id: movie.id,
+        method: 'movie',
+        card: movie,
+        source: 'tmdb'
+      });
+    }, function () {
+      Lampa.Noty.show('Нет связи с TMDB, попробуйте позже');
+    });
+  }
+
+  function addMenuItem() {
+    var existing = document.querySelector('.menu__item[data-action="neo_random"]');
+    if (!on('neo_random')) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) return;
+    var list = document.querySelector('.menu .menu__list');
+    if (!list) return;
+    var item = $('<li class="menu__item selector" data-action="neo_random"><div class="menu__ico">' + ICON_RANDOM +
+      '</div><div class="menu__text">Случайный фильм</div></li>');
+    item.on('hover:enter', openRandom);
+    $(list).append(item);
+  }
+
+  /* ------------------------------------------------------------ sleep timer */
+
+  var sleepTimer = null;
+
+  function armSleep() {
+    clearTimeout(sleepTimer);
+    sleepTimer = null;
+    var minutes = parseInt(field('neo_sleep'), 10) || 0;
+    if (!minutes) return;
+    sleepTimer = setTimeout(function () {
+      document.querySelectorAll('video').forEach(function (v) {
+        try { v.pause(); } catch (e) {}
+      });
+      try { if (Lampa.Player.opened()) Lampa.Player.close(); } catch (e) {}
+      Lampa.Noty.show('Таймер сна: воспроизведение остановлено');
+      Lampa.Storage.set('neo_sleep', '0');
+    }, minutes * 60000);
+    Lampa.Noty.show('Таймер сна: остановлю через ' + minutes + ' мин');
+  }
+
+
+
+  /* ------------------------------------------------------------ Neo Exit */
+
+  // Lampa can close itself only on TV platforms it knows (Tizen, webOS, its own Android app...).
+  // In LAMPA NEO the native shell does it: Android finishes the activity, desktop exits the process.
+  window.neoNativeExit = function () {
+    try {
+      if (window.NeoNative && typeof window.NeoNative.exit === 'function') { window.NeoNative.exit(); return true; }
+      // iOS apps are not closed by themselves: the system does it.
+      if (window.__TAURI_INTERNALS__ && !IOS) {
+        // Desktop: the shell exits on this request (see lib.rs, "/__neo/exit").
+        var x = new XMLHttpRequest();
+        x.open('GET', 'http://neoimg.localhost/__neo/exit', true);
+        x.send();
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  };
+
+  var exitOpen = false;
+
+  // «Остаться» / «Выйти». Returns true when the dialog is shown.
+  window.neoExitAsk = function () {
+    if (!window.Lampa || !Lampa.Select || exitOpen) return !!exitOpen;
+    var back = Lampa.Controller.enabled().name;
+    exitOpen = true;
+    Lampa.Select.show({
+      title: 'Выйти из Зоря ТВ?',
+      items: [{ title: 'Остаться' }, { title: 'Выйти', neo_exit: true }],
+      onSelect: function (a) {
+        exitOpen = false;
+        if (a.neo_exit && window.neoNativeExit()) return;
+        Lampa.Controller.toggle(back);
+      },
+      onBack: function () {
+        exitOpen = false;
+        Lampa.Controller.toggle(back);
+      }
+    });
+    return true;
+  };
+
+  // Lampa's own exit question (shown on back at its first screen) gets the same two clear buttons.
+  function hookExitDialog() {
+    var select = Lampa.Select;
+    if (!select || select.__neoExit) return;
+    var show = select.show;
+    select.show = function (params) {
+      try {
+        if (params && params.title === Lampa.Lang.translate('title_out') && params.items && params.items.length === 2) {
+          var out = params.items.filter(function (i) { return i.out; })[0];
+          var stay = params.items.filter(function (i) { return !i.out; })[0];
+          if (out && stay) {
+            out.title = 'Выйти';
+            stay.title = 'Остаться';
+            params.items = [stay, out];
+            // On Android LAMPA NEO closes itself through the app (NeoNative); elsewhere Lampa's own
+            // exit runs as before.
+            var pick = params.onSelect;
+            params.onSelect = function (a) {
+              if (a && a.out && window.NeoNative && typeof window.NeoNative.exit === 'function') {
+                // Select.close() also runs onBack, which gives the remote back to the screen.
+                try {
+                  if (select.opened && select.opened()) select.close();
+                  else if (params.onBack) params.onBack();
+                } catch (e) {}
+                window.neoNativeExit();
+                return;
+              }
+              return pick.apply(this, arguments);
+            };
+          }
+        }
+      } catch (e) {}
+      return show.apply(this, arguments);
+    };
+    select.__neoExit = true;
+  }
+
+  /* ------------------------------------------------------------ quick NEO menu (head button) */
+
+  var CHOICES = {
+    neo_icons: ['Стиль иконок', { neon: 'Неон', color: 'Цветные плитки', gradient: 'Градиент', mono: 'Минимал', original: 'Как в Lampa' }],
+    neo_accent: ['Цвет акцента', null],
+    neo_background: ['Фон', { dark: 'Тёмный Зоря', black: 'Чёрный (AMOLED)', original: 'Как в Lampa' }]
+  };
+
+  function choiceValues(name) {
+    if (name !== 'neo_accent') return CHOICES[name][1];
+    var v = {};
+    Object.keys(ACCENTS).forEach(function (k) { v[k] = ACCENTS[k][2]; });
+    return v;
+  }
+
+  function openQuick(back) {
+    var items = Object.keys(CHOICES).map(function (name) {
+      return { title: CHOICES[name][0], subtitle: choiceValues(name)[field(name)] || '', neo: name };
+    });
+    items.push({ title: 'Все настройки Зоря ТВ', neo: 'settings' });
+    items.push({ title: 'Выйти из приложения', neo: 'exit' });
+    Lampa.Select.show({
+      title: 'Зоря ТВ',
+      items: items,
+      onSelect: function (a) {
+        if (a.neo === 'exit') {
+          if (!window.neoNativeExit()) Lampa.Controller.toggle(back);
+          return;
+        }
+        if (a.neo === 'settings') {
+          Lampa.Controller.toggle('settings');
+          setTimeout(function () { Lampa.Settings.create('neo'); }, 50);
+          return;
+        }
+        var values = choiceValues(a.neo);
+        Lampa.Select.show({
+          title: CHOICES[a.neo][0],
+          items: Object.keys(values).map(function (k) {
+            return { title: values[k], value: k, selected: String(field(a.neo)) === k };
+          }),
+          onSelect: function (b) {
+            Lampa.Storage.set(a.neo, b.value);
+            applyLook();
+            openQuick(back);
+          },
+          onBack: function () { openQuick(back); }
+        });
+      },
+      onBack: function () { Lampa.Controller.toggle(back); }
+    });
+  }
+
+  function addHeadButton() {
+    if (document.querySelector('.neo-head-btn')) return;
+    var actions = document.querySelector('.head .head__actions');
+    if (!actions) return;
+    var btn = $('<div class="head__action selector neo-head-btn">' + ICON_NEO + '</div>');
+    btn.on('hover:enter', function () {
+      openQuick(Lampa.Controller.enabled().name);
+    });
+    $(actions).prepend(btn);
+  }
+
+  /* ------------------------------------------------------------ turbo settings */
+
+  function applyTurbo() {
+    var turbo = on('neo_turbo');
+    document.body.classList.toggle('neo-turbo', turbo);
+    if (turbo && !Lampa.Storage.get('neo_turbo_applied', false)) {
+      // The blurred canvas background is the heaviest part of Lampa's rendering on TV boxes.
+      Lampa.Storage.set('background', false);
+      Lampa.Storage.set('neo_turbo_applied', true);
+    }
+    if (!turbo && Lampa.Storage.get('neo_turbo_applied', false)) {
+      Lampa.Storage.set('background', true);
+      Lampa.Storage.set('neo_turbo_applied', false);
+    }
+  }
+
+  /* ------------------------------------------------------------ settings */
+
+  function addSettings() {
+    var A = Lampa.SettingsApi;
+    A.addComponent({ component: 'neo', name: 'Зоря ТВ', icon: ICON_NEO });
+
+    var accents = {};
+    Object.keys(ACCENTS).forEach(function (k) { accents[k] = ACCENTS[k][2]; });
+
+    var params = [
+      ['neo_turbo', 'trigger', null, true, 'Турбо-режим', 'Без Shots, отладочного модуля и тяжёлых эффектов: быстрее старт и прокрутка (перезапустите приложение)'],
+      ['neo_img_cache', 'trigger', null, true, 'Кэш картинок', 'Постеры через встроенный кэш: мгновенная загрузка и защита от обрывов связи'],
+      ['neo_full_labels', 'trigger', null, true, 'Подписи кнопок в карточке', 'Показывать текст «Смотреть», «Избранное» и т. д. под иконками'],
+      ['neo_background', 'select', { dark: 'Тёмный Зоря', black: 'Чёрный (AMOLED)', original: 'Как в Lampa' }, 'dark',
+        'Фон', 'Тёмный фон вместо цветного размытого постера'],
+      ['neo_accent', 'select', accents, 'violet', 'Цвет акцента', 'Цвет кнопок, фокуса и бейджей'],
+      ['neo_icons', 'select', { neon: 'Неон', color: 'Цветные плитки', gradient: 'Градиент', mono: 'Минимал', original: 'Как в Lampa' }, 'neon',
+        'Стиль иконок', 'Вид иконок в боковом меню и в шапке'],
+      ['neo_new_badge', 'trigger', null, true, 'Бейдж «Новинка»', 'Метка на свежих фильмах и сериалах, «Скоро» на ещё не вышедших'],
+      ['neo_new_days', 'select', { 14: '14 дней', 30: '30 дней', 45: '45 дней', 90: '90 дней' }, '45', 'Новинка — это', 'Сколько дней после выхода считать новинкой'],
+      ['neo_rating_colors', 'trigger', null, true, 'Цветной рейтинг', 'Зелёный от 7.5, жёлтый от 6, красный ниже'],
+      ['neo_zoom', 'trigger', null, false, 'Увеличение карточки в фокусе', 'Плавный zoom выбранного постера'],
+      ['neo_glass', 'trigger', null, true, 'Стеклянные панели', 'Размытие под меню, настройками и окнами'],
+      ['neo_end_time', 'trigger', null, true, 'Время окончания фильма', 'В карточке: «Закончится в 23:40», если начать сейчас'],
+      ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
+      ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
+        'Таймер сна', 'Остановит воспроизведение через выбранное время']
+    ];
+
+    params.forEach(function (p) {
+      var param = { name: p[0], type: p[1], default: p[3] };
+      if (p[2]) param.values = p[2];
+      A.addParam({
+        component: 'neo',
+        param: param,
+        field: { name: p[4], description: p[5] },
+        onChange: function () {
+          if (p[0] === 'neo_sleep') armSleep();
+          else if (p[0] === 'neo_random') addMenuItem();
+          else if (p[0] === 'neo_turbo') { applyTurbo(); applyLook(); }
+          else applyLook();
+        }
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------ card prefetch */
+
+  // Opening a film waits for its TMDB data and three CUB answers (reactions, discussion, metadata).
+  // When the focus stays on a card for a moment, the same requests are sent ahead of time:
+  //  - TMDB through Lampa's own TMDB source, so the answers land in Lampa's request cache
+  //    (7 days, as Lampa itself caches them) and the film page reads them from there;
+  //  - CUB through Lampa's CUB source; an answer (or a request still on its way) is handed to
+  //    the film page once, within a minute, instead of asking the server again.
+  var PREFETCH_DWELL = 450;
+  var WEEK = 60 * 24 * 7; // Lampa's cache life is in minutes
+  var CUB_SHARED = ['reactionsGet', 'discussGet', 'metadataGet'];
+  var CUB_FRESH = 60000;
+  var cubOriginal = {};
+  var cubShared = {};
+
+  function cubKey(name, params) {
+    return name + ':' + params.method + ':' + params.id + ':' + (params.page || 1);
+  }
+
+  function shareCub() {
+    var cub = Lampa.Api && Lampa.Api.sources && Lampa.Api.sources.cub;
+    if (!cub || cub.__neoShared) return;
+    cub.__neoShared = true;
+    CUB_SHARED.forEach(function (name) {
+      var original = cub[name];
+      if (typeof original !== 'function') return;
+      cubOriginal[name] = original;
+      cub[name] = function (params, oncomplete, onerror) {
+        var key = params && params.id ? cubKey(name, params) : '';
+        var entry = key && cubShared[key];
+        if (entry && Date.now() - entry.time < CUB_FRESH) {
+          delete cubShared[key];
+          if (entry.done) {
+            if (entry.ok) setTimeout(function () { oncomplete(entry.data); }, 0);
+            else return original.apply(this, arguments);
+          } else entry.waiters.push([oncomplete, onerror]);
+          return;
+        }
+        return original.apply(this, arguments);
+      };
+    });
+  }
+
+  function prefetchCub(name, params) {
+    var original = cubOriginal[name];
+    var key = cubKey(name, params);
+    if (!original || (cubShared[key] && Date.now() - cubShared[key].time < CUB_FRESH)) return;
+    var entry = cubShared[key] = { time: Date.now(), waiters: [], done: false };
+    var finish = function (ok, data) {
+      entry.done = true;
+      entry.ok = ok;
+      entry.data = data;
+      entry.waiters.splice(0).forEach(function (w) {
+        if (ok) w[0](data);
+        else original(params, w[0], w[1]);
+      });
+    };
+    try {
+      original(params, function (data) { finish(true, data); }, function () { finish(false); });
+    } catch (e) {
+      delete cubShared[key];
+    }
+  }
+
+  function prefetchFull(d) {
+    var tmdb = Lampa.Api && Lampa.Api.sources && Lampa.Api.sources.tmdb;
+    if (!tmdb || typeof tmdb.get !== 'function') return;
+    var method = d.original_name ? 'tv' : 'movie'; // the same rule as Lampa's 'full' route
+    var lang = String(Lampa.Storage.field('tmdb_lang') || 'en');
+    var image = [lang.split(/[-_]/)[0], 'en', 'null'].filter(function (l, i, a) { return a.indexOf(l) === i; }).join(',');
+    var base = method + '/' + d.id;
+    var noop = function () {};
+    var cache = { life: WEEK };
+    var page = { page: 1 }; // the film page is opened with page 1, which is part of the request
+    tmdb.get(base + '?append_to_response=content_ratings,release_dates,external_ids,keywords,alternative_titles,images&include_image_language=' + image, page, function (json) {
+      // Requests that depend on the film itself: its collection and the current season.
+      if (!json || !json.id) return;
+      if (json.belongs_to_collection) tmdb.get('collection/' + json.belongs_to_collection.id, {}, noop, noop, cache);
+      var utils = Lampa.Utils;
+      if (method === 'tv' && utils && typeof utils.countSeasons === 'function') {
+        tmdb.get('tv/' + json.id + '/season/' + utils.countSeasons(json), {}, noop, noop, { life: 60 * 24 * 3 });
+      }
+    }, noop, cache);
+    tmdb.get(base + '/credits', page, noop, noop, cache);
+    tmdb.get(base + '/recommendations', page, noop, noop, cache);
+    tmdb.get(base + '/similar', page, noop, noop, cache);
+    tmdb.get(base + '/videos', { langs: lang }, noop, noop, cache);
+    if (lang !== 'en') tmdb.get(base + '/videos', { langs: 'en' }, noop, noop, cache);
+
+    var params = { method: method, id: d.id, page: 1 };
+    var settings = window.lampa_settings || {};
+    if (!cubOff('reactions')) prefetchCub('reactionsGet', params);
+    if (method === 'movie' && !cubOff('ai')) prefetchCub('metadataGet', params);
+    if (!cubOff('discuss') && settings.account_use && Lampa.Lang && Lampa.Lang.selected && Lampa.Lang.selected(['ru', 'uk', 'be'])) prefetchCub('discussGet', params);
+  }
+
+  function prefetchCards() {
+    shareCub();
+    var timer = 0;
+    var done = {};
+    var count = 0;
+    // Lampa fires "hover:focus" on the focused element without bubbling: listen in the capture phase.
+    document.addEventListener('hover:focus', function (e) {
+      clearTimeout(timer);
+      var d = e.target && e.target.card_data;
+      if (!d || !d.id || (d.source && d.source !== 'tmdb') || d.gender !== undefined || !turboOn()) return;
+      var key = (d.original_name ? 'tv' : 'movie') + d.id;
+      if ((done[key] && Date.now() - done[key] < CUB_FRESH) || count >= 300) return;
+      timer = setTimeout(function () {
+        done[key] = Date.now();
+        count++;
+        try { prefetchFull(d); } catch (err) {}
+      }, PREFETCH_DWELL);
+    }, true);
+  }
+
+  /* ------------------------------------------------------------ «Расширения» screen */
+
+  // Same screen and remote navigation as Lampa's, with clearer cards: a state pill
+  // (works / off / error), the plugin's host instead of a long link, a count in the title
+  // and a visible "add" tile. Lampa keeps updating the cards; this only re-reads them.
+  var EXT_STATE = {
+    ok: 'Работает', off: 'Выключен', err: 'Ошибка', wait: 'Проверка…', on: 'Включён'
+  };
+
+  function extState(item) {
+    var vis = function (sel) {
+      var el = item.querySelector(sel);
+      return el && !el.classList.contains('hide') ? el : null;
+    };
+    if (vis('.extensions__item-disabled')) return ['off', EXT_STATE.off];
+    var code = vis('.extensions__item-code');
+    if (code && code.classList.contains('error')) return ['err', EXT_STATE.err + ' ' + code.textContent.trim()];
+    if (vis('.extensions__item-error')) return ['err', EXT_STATE.err];
+    if (code && code.classList.contains('success')) return ['ok', EXT_STATE.ok];
+    if (vis('.extensions__item-check')) return ['wait', EXT_STATE.wait];
+    return ['on', EXT_STATE.on];
+  }
+
+  function extHost(text) {
+    var m = /^\s*(?:https?:)?\/\/([^\/?#\s]+)/i.exec(text || '');
+    return m ? m[1].replace(/^www\./, '') : '';
+  }
+
+  function decorateExtensions(root) {
+    var items = root.querySelectorAll('.extensions__item:not(.extensions__item--recomend):not(.extensions__item--store)');
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var st = extState(item);
+      if (item.getAttribute('data-neo-state') !== st[0]) item.setAttribute('data-neo-state', st[0]);
+      var pill = item.querySelector('.neo-ext-state');
+      if (!pill) {
+        pill = document.createElement('div');
+        pill.className = 'neo-ext-state';
+        var footer = item.querySelector('.extensions__item-footer');
+        if (footer) footer.insertBefore(pill, footer.firstChild);
+      }
+      if (pill.textContent !== st[1]) pill.textContent = st[1];
+      var descr = item.querySelector('.extensions__item-descr');
+      var host = extHost(descr && descr.textContent);
+      var chip = item.querySelector('.neo-ext-host');
+      if (host) {
+        if (!chip) {
+          chip = document.createElement('div');
+          chip.className = 'neo-ext-host';
+          item.insertBefore(chip, item.querySelector('.extensions__item-footer'));
+        }
+        if (chip.textContent !== host) chip.textContent = host;
+        item.classList.add('neo-ext--link');
+      }
+    }
+    var store = root.querySelectorAll('.extensions__item--store');
+    for (var k = 0; k < store.length; k++) {
+      var card = store[k];
+      var inc = card.querySelector('.extensions__item-included');
+      var installed = !!(inc && !inc.classList.contains('hide'));
+      var want = installed ? 'installed' : 'get';
+      if (card.getAttribute('data-neo-store') !== want) card.setAttribute('data-neo-store', want);
+      var tag = card.querySelector('.neo-ext-get');
+      if (!tag) {
+        tag = document.createElement('div');
+        tag.className = 'neo-ext-get';
+        var foot = card.querySelector('.extensions__item-footer');
+        if (foot) foot.insertBefore(tag, foot.firstChild);
+      }
+      if (!card.querySelector('.neo-ext-icon') && window.neoIcon) {
+        var nameEl = card.querySelector('.extensions__item-name');
+        var info = nameEl && storeIndex[nameEl.textContent.trim()];
+        var box = card.querySelector('.extensions__item-imagebox');
+        if (info && box) {
+          var ic = document.createElement('div');
+          ic.className = 'neo-ext-icon';
+          ic.innerHTML = window.neoIcon(info.icon_neo);
+          if (info.color) ic.style.setProperty('--neo-ic', info.color);
+          box.appendChild(ic);
+          card.classList.add('neo-ext--icon');
+        }
+      }
+      var label = installed ? 'Установлен' : 'Установить';
+      if (tag.textContent !== label) tag.textContent = label;
+    }
+    var blocks = root.querySelectorAll('.extensions__block');
+    for (var b = 0; b < blocks.length; b++) {
+      var title = blocks[b].querySelector('.extensions__block-title');
+      if (!title) continue;
+      var n = blocks[b].querySelectorAll('.extensions__item').length;
+      var count = title.querySelector('.neo-ext-count');
+      if (!count) {
+        count = document.createElement('span');
+        count.className = 'neo-ext-count';
+        title.appendChild(count);
+      }
+      var txt = n ? String(n) : '';
+      if (count.textContent !== txt) count.textContent = txt;
+    }
+    var add = root.querySelector('.extensions__block-add');
+    if (add && !add.querySelector('.neo-ext-add')) {
+      var label = add.textContent.trim();
+      add.textContent = '';
+      add.innerHTML = '<div class="neo-ext-add"><div class="neo-ext-add__plus">+</div>' +
+        '<div class="neo-ext-add__title"></div><div class="neo-ext-add__sub">по ссылке на .js</div></div>';
+      add.querySelector('.neo-ext-add__title').textContent = label;
+    }
+    var head = root.querySelector('.head-backward');
+    if (head && !root.querySelector('.neo-ext-hint')) {
+      var hint = document.createElement('div');
+      hint.className = 'neo-ext-hint';
+      hint.textContent = 'OK на установленном плагине — включить, выключить, проверить или удалить. Ниже — магазин Зоря ТВ: OK — установить';
+      head.parentNode.insertBefore(hint, head.nextSibling);
+    }
+  }
+
+  function watchExtensions() {
+    var timer = 0;
+    var observer = null;
+    var run = function () {
+      timer = 0;
+      var root = document.querySelector('.extensions');
+      if (root) decorateExtensions(root);
+    };
+    var schedule = function () { if (!timer) timer = setTimeout(run, 60); };
+    if (!Lampa.Extensions || !Lampa.Extensions.listener) return;
+    Lampa.Extensions.listener.follow('open', function () {
+      var root = document.querySelector('.extensions');
+      if (!root || !window.MutationObserver) return;
+      if (observer) observer.disconnect();
+      observer = new MutationObserver(schedule);
+      observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+      schedule();
+    });
+    Lampa.Extensions.listener.follow('close', function () {
+      if (observer) observer.disconnect();
+      observer = null;
+    });
+  }
+
+  /* ------------------------------------------------------------ start */
+
+  function start() {
+    hookImages();
+    hookExitDialog();
+    addSettings();
+    applyTurbo();
+    applyLook();
+    watchCards();
+    Lampa.Listener.follow('full', onFull);
+    Lampa.Storage.listener.follow('change', function (e) {
+      if (e.name && e.name.indexOf('neo_') === 0 && e.name !== 'neo_sleep') applyLook();
+    });
+    prefetchCards();
+    hookStore();
+    watchExtensions();
+    Lampa.Listener.follow('menu', function (e) { if (e.type === 'start') dropCubMenu(e.body); });
+    var ready = function () {
+      dropCubMenu(document.querySelector('.menu'));
+      saveBootScripts();
+      addMenuItem();
+      addHeadButton();
+      Lampa.Storage.set('neo_sleep', '0');
+    };
+    if (window.appready) ready();
+    else Lampa.Listener.follow('app', function (e) { if (e.type === 'ready') ready(); });
+  }
+
+
+  /* ------------------------------------------------------------ boot screen */
+
+  // The NEO boot screen (#neo-boot, inline in index.html) mirrors Lampa's real loading status
+  // and fades out the moment Lampa shows its interface: no artificial delay.
+  (function bootScreen() {
+    var boot = document.getElementById('neo-boot');
+    if (!boot) return;
+    var label = boot.querySelector('.nb-status');
+    var started = Date.now();
+    var last = '';
+    var timeline = window.__neoTimeline = [];
+    // Every loading status of Lampa with its exact time (for measuring the start).
+    var watch = null;
+    var seen = {};
+    try {
+      watch = new MutationObserver(function () {
+        var st = document.querySelector('.lp-status');
+        var t = st && st.textContent;
+        if (t && (!timeline.length || timeline[timeline.length - 1][1] !== '·' + t)) timeline.push([Math.round(performance.now()), '·' + t]);
+        if (!seen.cards && document.querySelector('.activity--active .card')) { seen.cards = 1; timeline.push([Math.round(performance.now()), 'cards']); }
+        if (!seen.poster && document.querySelector('.activity--active .card--loaded')) { seen.poster = 1; timeline.push([Math.round(performance.now()), 'poster']); }
+      });
+      watch.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+    } catch (e) {}
+    var timer = setInterval(function () {
+      var step = document.querySelector('.lp-step');
+      var status = document.querySelector('.lp-status');
+      var text = [step && step.textContent, status && status.textContent].filter(Boolean).join(' · ');
+      if (text && text !== last) {
+        last = text;
+        if (label) label.textContent = text;
+        timeline.push([Math.round(performance.now()), text]);
+      }
+      if (window.show_app || window.appready || Date.now() - started > 30000) {
+        clearInterval(timer);
+        timeline.push([Math.round(performance.now()), 'app shown']);
+        setTimeout(function () { if (watch) watch.disconnect(); }, 3000);
+        boot.classList.add('nb-hide');
+        setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
+      }
+    }, 120);
+  })();
+
+  (function wait() {
+    if (window.Lampa && Lampa.SettingsApi && Lampa.Listener && Lampa.Storage && document.body) start();
+    else setTimeout(wait, 50);
+  })();
+})();

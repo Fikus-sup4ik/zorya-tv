@@ -1,0 +1,871 @@
+{
+ "secuses": true,
+ "results": [
+  {
+   "hpu": "neo_fikus",
+   "title": "Плагины Зоря ТВ",
+   "results": [
+    {
+     "name": "ABSOLUTE ACTORS",
+     "link": "https://fikus-sup4ik.github.io/lampa-actors/actors.js",
+     "descr": "Актёры в карточке фильма",
+     "author": "@fikus-sup4ik",
+     "color": "#8b7cff",
+     "icon_neo": "actors"
+    },
+    {
+     "name": "LAMPA PET",
+     "link": "https://fikus-sup4ik.github.io/LAMPA-PET.io/lampa_pet.js",
+     "descr": "Плагин LAMPA PET",
+     "author": "@fikus-sup4ik",
+     "color": "#8b7cff",
+     "icon_neo": "paw"
+    },
+    {
+     "name": "ADVENT CINEMA",
+     "link": "https://fikus-sup4ik.github.io/ADVENT-CINEMA.io/advent-cinema.js",
+     "descr": "Плагин ADVENT CINEMA",
+     "author": "@fikus-sup4ik",
+     "color": "#8b7cff",
+     "icon_neo": "calendar"
+    },
+    {
+     "name": "BLUE BUTTON",
+     "link": "https://fikus-sup4ik.github.io/sinia_knopka.io/blue_button",
+     "descr": "Синяя кнопка в карточке фильма. Ставится в Зоря ТВ сразу",
+     "author": "@fikus-sup4ik",
+     "color": "#8b7cff",
+     "icon_neo": "button"
+    },
+    {
+     "name": "Перенос истории",
+     "link": "https://fikus-sup4ik.github.io/lampa-history-transfer/history-transfer.js",
+     "descr": "Перенос истории и закладок между устройствами",
+     "author": "@fikus-sup4ik",
+     "color": "#8b7cff",
+     "icon_neo": "transfer"
+    },
+    {
+     "name": "ZORIO IPTV",
+     "link": "https://fikus-sup4ik.github.io/Lampa-iptv.io/ZORIO",
+     "descr": "IPTV-каналы в Lampa",
+     "author": "@fikus-sup4ik",
+     "color": "#8b7cff",
+     "icon_neo": "tv"
+    },
+    {
+     "name": "CINEMA KING",
+     "link": "https://fikus-sup4ik.github.io/CINEMA_KING.io/king",
+     "descr": "Плагин CINEMA KING",
+     "author": "@fikus-sup4ik",
+     "color": "#8b7cff",
+     "icon_neo": "crown"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_online",
+   "title": "Онлайн",
+   "results": [
+    {
+     "name": "Online Mod",
+     "link": "https://nb557.github.io/plugins/online_mod.js",
+     "descr": "Онлайн-источники (nb557)",
+     "author": "@nb557",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    },
+    {
+     "name": "Онлайн gpbx",
+     "link": "https://gpbx.me/w",
+     "descr": "Онлайн-просмотр",
+     "author": "@gpbx.me",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    },
+    {
+     "name": "Онлайн wtch",
+     "link": "http://wtch.ch/m",
+     "descr": "Онлайн-просмотр",
+     "author": "@wtch.ch",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    },
+    {
+     "name": "LumaVision",
+     "link": "http://lumavision.online/p",
+     "descr": "Онлайн-просмотр",
+     "author": "@lumavision.online",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    },
+    {
+     "name": "Lumio",
+     "link": "http://beta.mitsu.tv/plugins/lumio.js",
+     "descr": "Онлайн-просмотр Lumio",
+     "author": "@beta.mitsu.tv",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    },
+    {
+     "name": "BWA RC",
+     "link": "http://bwa.ad/rc",
+     "descr": "Онлайн-источники BWA",
+     "author": "@bwa.ad",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    },
+    {
+     "name": "BWA Online",
+     "link": "https://app.bwa.ad/online.js",
+     "descr": "Онлайн-источники BWA",
+     "author": "@app.bwa.ad",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    },
+    {
+     "name": "FX",
+     "link": "https://lampaplugins.github.io/store/fx.js",
+     "descr": "Онлайн-источник FX",
+     "author": "@lampaplugins",
+     "color": "#36d6c5",
+     "icon_neo": "play"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_online_ua",
+   "title": "Онлайн UA",
+   "results": [
+    {
+     "name": "UAKino",
+     "link": "https://uakino.ax/lampa.js",
+     "descr": "Украинская озвучка, фильмы, сериалы, аниме",
+     "author": "@uakino.ax",
+     "color": "#4c8dff",
+     "icon_neo": "globe"
+    },
+    {
+     "name": "UAKino (зеркало)",
+     "link": "https://uakino.ofreshofresh.workers.dev/uakino.js",
+     "descr": "Украинская озвучка, фильмы, сериалы, аниме",
+     "author": "@uakino.ofreshofresh.workers.dev",
+     "color": "#4c8dff",
+     "icon_neo": "globe"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_look",
+   "title": "Интерфейс",
+   "results": [
+    {
+     "name": "Трейлеры RuTube",
+     "link": "https://tvigl.github.io/plugins/rutube.js",
+     "descr": "Трейлеры из RuTube",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "film"
+    },
+    {
+     "name": "Сортировка источников",
+     "link": "https://tvigl.github.io/plugins/source_sort.js",
+     "descr": "Порядок источников онлайн",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "sliders"
+    },
+    {
+     "name": "Верхняя панель",
+     "link": "https://tvigl.github.io/plugins/top_bar.js",
+     "descr": "Настройка верхней панели",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "sliders"
+    },
+    {
+     "name": "Рейтинги OMDb",
+     "link": "https://tvigl.github.io/plugins/rating_omdb.js",
+     "descr": "Рейтинги IMDb, Rotten Tomatoes, Metacritic",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "star"
+    },
+    {
+     "name": "Цветной рейтинг",
+     "link": "https://tvigl.github.io/plugins/vote_colour.js",
+     "descr": "Рейтинг окрашен по значению",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "star"
+    },
+    {
+     "name": "Рейтинги от Макса",
+     "link": "https://tvigl.github.io/plugins/maxsm_ratings.js",
+     "descr": "Расширенные рейтинги в карточке",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "chart"
+    },
+    {
+     "name": "Стильный рейтинг",
+     "link": "https://maxsmeller.github.io/lampa-plugins/rat.js",
+     "descr": "Оформление рейтинга",
+     "author": "@maxsmeller",
+     "color": "#ff9f43",
+     "icon_neo": "star"
+    },
+    {
+     "name": "Настройка рейтинга",
+     "link": "https://amikdn.github.io/rate.js",
+     "descr": "Какие рейтинги показывать",
+     "author": "@amikdn",
+     "color": "#ff9f43",
+     "icon_neo": "sliders"
+    },
+    {
+     "name": "Рейтинг вверху",
+     "link": "https://tvigl.github.io/plugins/ratingup.js",
+     "descr": "Рейтинг в верхней части карточки",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "star"
+    },
+    {
+     "name": "Качество, рейтинг и год",
+     "link": "https://tvigl.github.io/plugins/rating-quality.js",
+     "descr": "Метки на постерах",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "badge"
+    },
+    {
+     "name": "Метки качества",
+     "link": "https://tvigl.github.io/plugins/quality.js",
+     "descr": "Качество видео на постерах",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "hd"
+    },
+    {
+     "name": "Качество в карточке",
+     "link": "https://tvigl.github.io/plugins/surs_quality.js",
+     "descr": "Качество в карточке фильма",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "hd"
+    },
+    {
+     "name": "Логотип фильма",
+     "link": "https://tvigl.github.io/plugins/logo.js",
+     "descr": "Логотип вместо названия",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "image"
+    },
+    {
+     "name": "Сезоны и серии",
+     "link": "https://tvigl.github.io/plugins/seasons.js",
+     "descr": "Сезоны и серии на карточке",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "list"
+    },
+    {
+     "name": "Статус сериала",
+     "link": "https://igorek1986.github.io/lampa-plugins/status.js",
+     "descr": "Выходит, завершён, отменён",
+     "author": "@igorek1986",
+     "color": "#ff9f43",
+     "icon_neo": "pulse"
+    },
+    {
+     "name": "Кнопки",
+     "link": "https://mylampa1.github.io/buttons.js",
+     "descr": "Настройка кнопок карточки",
+     "author": "@mylampa1",
+     "color": "#ff9f43",
+     "icon_neo": "grid"
+    },
+    {
+     "name": "Значки в верхней панели",
+     "link": "https://tvigl.github.io/plugins/head_filter.js",
+     "descr": "Какие значки показывать",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "badge"
+    },
+    {
+     "name": "Значки интерфейса",
+     "link": "https://anclaver.github.io/Lampa/plugins/interfaceBadge.js",
+     "descr": "Значки в интерфейсе",
+     "author": "@anclaver",
+     "color": "#ff9f43",
+     "icon_neo": "badge"
+    },
+    {
+     "name": "Стиль интерфейса",
+     "link": "https://anclaver.github.io/Lampa/plugins/interfaceStyle.js",
+     "descr": "Оформление интерфейса",
+     "author": "@anclaver",
+     "color": "#ff9f43",
+     "icon_neo": "brush"
+    },
+    {
+     "name": "Без нумерации 123",
+     "link": "https://tvigl.github.io/plugins/123.js",
+     "descr": "Убирает нумерацию",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "hash"
+    },
+    {
+     "name": "Анимация загрузки",
+     "link": "https://tvigl.github.io/plugins/aloader.js",
+     "descr": "Другая анимация загрузки",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "loader"
+    },
+    {
+     "name": "Загрузка «Матрица»",
+     "link": "https://tvigl.github.io/plugins/lampa-loader.js",
+     "descr": "Загрузка в стиле Матрицы",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "matrix"
+    },
+    {
+     "name": "Меню для телефона",
+     "link": "https://tvigl.github.io/plugins/phone_menu.js",
+     "descr": "Удобное меню на телефоне",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "phone"
+    },
+    {
+     "name": "Кнопка очистки кеша",
+     "link": "https://tvigl.github.io/plugins/cache.js",
+     "descr": "Очистка кеша одной кнопкой",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "trash"
+    },
+    {
+     "name": "Кнопка выхода",
+     "link": "https://tvigl.github.io/plugins/exit.js",
+     "descr": "Кнопка выхода в меню",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "exit"
+    },
+    {
+     "name": "Скрыть трейлеры",
+     "link": "https://tvigl.github.io/plugins/notrailers.js",
+     "descr": "Убирает трейлеры",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "noplay"
+    },
+    {
+     "name": "Отключить Shorts",
+     "link": "https://tvigl.github.io/plugins/shots.js",
+     "descr": "Убирает Shorts",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "noplay"
+    },
+    {
+     "name": "Фильтр источников",
+     "link": "https://tvigl.github.io/plugins/src-filter.js",
+     "descr": "Фильтр онлайн-источников",
+     "author": "@tvigl",
+     "color": "#ff9f43",
+     "icon_neo": "filter"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_themes",
+   "title": "Темы",
+   "results": [
+    {
+     "name": "DrXAOS",
+     "link": "https://tvigl.github.io/plugins/drxaos_themes.js",
+     "descr": "Набор тем оформления",
+     "author": "@tvigl",
+     "color": "#ff5fa2",
+     "icon_neo": "palette"
+    },
+    {
+     "name": "Apple TV",
+     "link": "https://tvigl.github.io/plugins/appleTV.js",
+     "descr": "Стиль Apple TV",
+     "author": "@tvigl",
+     "color": "#ff5fa2",
+     "icon_neo": "apple"
+    },
+    {
+     "name": "Apple TV Native",
+     "link": "https://llowmikee.github.io/AppleTVAGNativeNG/appletv_agnative.js",
+     "descr": "Стиль Apple TV",
+     "author": "@llowmikee",
+     "color": "#ff5fa2",
+     "icon_neo": "apple"
+    },
+    {
+     "name": "Flixio",
+     "link": "https://tvigl.github.io/plugins/Flixio.js",
+     "descr": "Стиль Flixio",
+     "author": "@tvigl",
+     "color": "#ff5fa2",
+     "icon_neo": "film"
+    },
+    {
+     "name": "Netflix",
+     "link": "https://adambenhassen.github.io/netflix.js",
+     "descr": "Стиль Netflix",
+     "author": "@adambenhassen",
+     "color": "#ff5fa2",
+     "icon_neo": "film"
+    },
+    {
+     "name": "Cardify",
+     "link": "https://tvigl.github.io/plugins/cardify.js",
+     "descr": "Обновлённый вид карточек",
+     "author": "@tvigl",
+     "color": "#ff5fa2",
+     "icon_neo": "cards"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_collections",
+   "title": "Подборки и каталоги",
+   "results": [
+    {
+     "name": "Модификация TMDB",
+     "link": "https://tvigl.github.io/plugins/tmdb_mod.js",
+     "descr": "Расширенный TMDB",
+     "author": "@tvigl",
+     "color": "#22c55e",
+     "icon_neo": "stack"
+    },
+    {
+     "name": "Подборки стримингов",
+     "link": "https://tvigl.github.io/plugins/collections.js",
+     "descr": "Подборки Netflix, Disney+ и других",
+     "author": "@tvigl",
+     "color": "#22c55e",
+     "icon_neo": "grid"
+    },
+    {
+     "name": "Стриминговые сервисы",
+     "link": "https://tvigl.github.io/plugins/streamings.js",
+     "descr": "Каталоги стриминговых сервисов",
+     "author": "@tvigl",
+     "color": "#22c55e",
+     "icon_neo": "tv"
+    },
+    {
+     "name": "Новые релизы",
+     "link": "https://tvigl.github.io/plugins/new_released.js",
+     "descr": "Свежие релизы",
+     "author": "@tvigl",
+     "color": "#22c55e",
+     "icon_neo": "sparkle"
+    },
+    {
+     "name": "Киностудии UA RU N PL",
+     "link": "https://tvigl.github.io/plugins/studios.js",
+     "descr": "Каталоги киностудий",
+     "author": "@tvigl",
+     "color": "#22c55e",
+     "icon_neo": "clapper"
+    },
+    {
+     "name": "Киностудии Украины",
+     "link": "https://syvyj.github.io/studios_4lampa/studios.js",
+     "descr": "Украинские киностудии",
+     "author": "@syvyj",
+     "color": "#22c55e",
+     "icon_neo": "clapper"
+    },
+    {
+     "name": "Лихтарь UA",
+     "link": "https://syvyj.github.io/studios_4lampa/likhtar.js",
+     "descr": "Украинский контент",
+     "author": "@syvyj",
+     "color": "#22c55e",
+     "icon_neo": "lantern"
+    },
+    {
+     "name": "Главная UA",
+     "link": "http://lampalampa.free.nf/ymain.js",
+     "descr": "Главная страница с украинским контентом",
+     "author": "@lampalampa.free.nf",
+     "color": "#22c55e",
+     "icon_neo": "home"
+    },
+    {
+     "name": "Источники",
+     "link": "https://tvigl.github.io/plugins/sources.js",
+     "descr": "Дополнительные источники каталога",
+     "author": "@tvigl",
+     "color": "#22c55e",
+     "icon_neo": "plug"
+    },
+    {
+     "name": "Подборки SURS",
+     "link": "https://aviamovie.github.io/surs.js",
+     "descr": "Подборки SURS",
+     "author": "@aviamovie",
+     "color": "#22c55e",
+     "icon_neo": "stack"
+    },
+    {
+     "name": "Подборки LNUM",
+     "link": "https://levende.github.io/lampa-plugins/lnum.js",
+     "descr": "Подборки LNUM",
+     "author": "@levende",
+     "color": "#22c55e",
+     "icon_neo": "stack"
+    },
+    {
+     "name": "Коллекции Levende",
+     "link": "https://levende.github.io/lampa-plugins/prisma_collections.js?v=2",
+     "descr": "Коллекции фильмов",
+     "author": "@levende",
+     "color": "#22c55e",
+     "icon_neo": "cards"
+    },
+    {
+     "name": "MovieTV",
+     "link": "https://rugaroo888.github.io/movietv-plugin/MovieTV.js",
+     "descr": "Подборки MovieTV",
+     "author": "@rugaroo888",
+     "color": "#22c55e",
+     "icon_neo": "tv"
+    },
+    {
+     "name": "Смотрят сообществом",
+     "link": "https://lampame.github.io/main/cw.js",
+     "descr": "Что смотрят другие",
+     "author": "@lampame",
+     "color": "#22c55e",
+     "icon_neo": "people"
+    },
+    {
+     "name": "Новая категория",
+     "link": "https://lampame.github.io/main/newcategory.js",
+     "descr": "Дополнительная категория",
+     "author": "@lampame",
+     "color": "#22c55e",
+     "icon_neo": "plus"
+    },
+    {
+     "name": "Случайные подборки",
+     "link": "https://levende.github.io/lampa-plugins/random-scheduled.js",
+     "descr": "Подборки, меняющиеся по расписанию",
+     "author": "@levende",
+     "color": "#22c55e",
+     "icon_neo": "dice"
+    },
+    {
+     "name": "Дорамы",
+     "link": "https://tvigl.github.io/plugins/dorama.js",
+     "descr": "Каталог дорам",
+     "author": "@tvigl",
+     "color": "#22c55e",
+     "icon_neo": "heart"
+    },
+    {
+     "name": "Дорамы Siaivo",
+     "link": "https://cdn.jsdelivr.net/gh/Lamp1ch-chmuk/dorami-Siaivo@main/d.js",
+     "descr": "Подборки дорам",
+     "author": "@cdn.jsdelivr.net",
+     "color": "#22c55e",
+     "icon_neo": "heart"
+    },
+    {
+     "name": "Свои закладки",
+     "link": "https://levende.github.io/lampa-plugins/custom-favs.js",
+     "descr": "Собственные списки избранного",
+     "author": "@levende",
+     "color": "#22c55e",
+     "icon_neo": "bookmark"
+    },
+    {
+     "name": "Обновление избранного",
+     "link": "https://anclaver.github.io/Lampa/plugins/favoriteRefresh.js",
+     "descr": "Обновляет данные в избранном",
+     "author": "@anclaver",
+     "color": "#22c55e",
+     "icon_neo": "refresh"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_torrents",
+   "title": "Торренты",
+   "results": [
+    {
+     "name": "Стили торрентов",
+     "link": "https://tvigl.github.io/plugins/torrents_styles.js",
+     "descr": "Оформление списка торрентов",
+     "author": "@tvigl",
+     "color": "#f5c451",
+     "icon_neo": "magnet"
+    },
+    {
+     "name": "Продолжить просмотр",
+     "link": "https://arst113.github.io/log/ContinueWatching.js",
+     "descr": "Продолжение просмотра торрентов",
+     "author": "@arst113",
+     "color": "#f5c451",
+     "icon_neo": "resume"
+    },
+    {
+     "name": "EasyTorrent",
+     "link": "https://darkestclouds.github.io/plugins/easytorrent/easytorrent.min.js",
+     "descr": "Упрощённые торренты",
+     "author": "@darkestclouds",
+     "color": "#f5c451",
+     "icon_neo": "bolt"
+    },
+    {
+     "name": "Каталог парсеров",
+     "link": "https://ko31k.github.io/LMP/plugins/Parsers.js",
+     "descr": "Выбор парсера",
+     "author": "@ko31k",
+     "color": "#f5c451",
+     "icon_neo": "search"
+    },
+    {
+     "name": "Парсер NUMParser",
+     "link": "https://num.jac-red.ru/plugin/nmprs.js",
+     "descr": "Парсер торрентов",
+     "author": "@num.jac-red.ru",
+     "color": "#f5c451",
+     "icon_neo": "search"
+    },
+    {
+     "name": "Менеджер загрузок",
+     "link": "https://lampame.github.io/main/torrentmanager.js",
+     "descr": "Загрузка торрентов",
+     "author": "@lampame",
+     "color": "#f5c451",
+     "icon_neo": "download"
+    },
+    {
+     "name": "Проверка аудиодорожек",
+     "link": "https://lampame.github.io/main/tracks.js",
+     "descr": "Дорожки до запуска",
+     "author": "@lampame",
+     "color": "#f5c451",
+     "icon_neo": "audio"
+    },
+    {
+     "name": "Проверка субтитров",
+     "link": "https://lampame.github.io/main/tstracks.js",
+     "descr": "Субтитры до запуска",
+     "author": "@lampame",
+     "color": "#f5c451",
+     "icon_neo": "subtitles"
+    },
+    {
+     "name": "Сохранение в Infuse",
+     "link": "https://lampame.github.io/main/infuseSave.js",
+     "descr": "Отправка в Infuse",
+     "author": "@lampame",
+     "color": "#f5c451",
+     "icon_neo": "share"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_sport",
+   "title": "Спорт и ТВ",
+   "results": [
+    {
+     "name": "Онлайн спорт",
+     "link": "https://lampame.github.io/main/sp.js",
+     "descr": "Спортивные трансляции",
+     "author": "@lampame",
+     "color": "#ff4d6d",
+     "icon_neo": "trophy"
+    },
+    {
+     "name": "Тризуб TV",
+     "link": "https://lampame.github.io/main/ttv.js",
+     "descr": "Украинское ТВ",
+     "author": "@lampame",
+     "color": "#ff4d6d",
+     "icon_neo": "trident"
+    },
+    {
+     "name": "Поиск концертов",
+     "link": "https://lampame.github.io/main/cts.js",
+     "descr": "Концерты",
+     "author": "@lampame",
+     "color": "#ff4d6d",
+     "icon_neo": "music"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_useful",
+   "title": "Полезное",
+   "results": [
+    {
+     "name": "Защита от DMCA",
+     "link": "https://levende.github.io/lampa-plugins/anti-dmca.js",
+     "descr": "Убирает блокировки DMCA",
+     "author": "@levende",
+     "color": "#7cc8ff",
+     "icon_neo": "shield"
+    },
+    {
+     "name": "Трейлеры IMDb",
+     "link": "https://lampame.github.io/main/timdb.js",
+     "descr": "Трейлеры с IMDb",
+     "author": "@lampame",
+     "color": "#7cc8ff",
+     "icon_neo": "film"
+    },
+    {
+     "name": "Фильтр источников Lampac",
+     "link": "https://levende.github.io/lampa-plugins/lampac-src-filter.js",
+     "descr": "Фильтр источников Lampac",
+     "author": "@levende",
+     "color": "#7cc8ff",
+     "icon_neo": "filter"
+    },
+    {
+     "name": "Очистка источников",
+     "link": "https://levende.github.io/lampa-plugins/balancer-sanitizer.js",
+     "descr": "Убирает нерабочие источники",
+     "author": "@levende",
+     "color": "#7cc8ff",
+     "icon_neo": "trash"
+    },
+    {
+     "name": "Информация из Вики",
+     "link": "https://tvigl.github.io/plugins/WikiFind.js",
+     "descr": "Сведения о фильме из Википедии",
+     "author": "@tvigl",
+     "color": "#7cc8ff",
+     "icon_neo": "book"
+    },
+    {
+     "name": "Поиск с ИИ",
+     "link": "https://fovway.github.io/lampacJS/ai_search/ai_search.js",
+     "descr": "Поиск фильмов с помощью ИИ",
+     "author": "@fovway",
+     "color": "#7cc8ff",
+     "icon_neo": "sparkle"
+    },
+    {
+     "name": "VoBoost",
+     "link": "https://nrsua.github.io/lampa-nrs/voboost.js",
+     "descr": "Улучшение звука и голоса",
+     "author": "@nrsua",
+     "color": "#7cc8ff",
+     "icon_neo": "audio"
+    },
+    {
+     "name": "Обмен файлами",
+     "link": "https://cevamnelampaplagin.github.io/sharewithothers/pipfs.js",
+     "descr": "Обмен файлами",
+     "author": "@cevamnelampaplagin",
+     "color": "#7cc8ff",
+     "icon_neo": "share"
+    },
+    {
+     "name": "Trakt TV",
+     "link": "https://lampame.github.io/main/trakttv.js",
+     "descr": "Синхронизация с Trakt",
+     "author": "@lampame",
+     "color": "#7cc8ff",
+     "icon_neo": "sync"
+    },
+    {
+     "name": "Уведомления Nightingale",
+     "link": "https://lampame.github.io/main/nn.js",
+     "descr": "Уведомления о новых сериях",
+     "author": "@lampame",
+     "color": "#7cc8ff",
+     "icon_neo": "bell"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_mood",
+   "title": "Атмосфера",
+   "results": [
+    {
+     "name": "Снег 1",
+     "link": "https://tvigl.github.io/plugins/new_year1.js",
+     "descr": "Новогодний снег",
+     "author": "@tvigl",
+     "color": "#a597ff",
+     "icon_neo": "snow"
+    },
+    {
+     "name": "Снег 2",
+     "link": "https://tvigl.github.io/plugins/new_year2.js",
+     "descr": "Новогодний снег",
+     "author": "@tvigl",
+     "color": "#a597ff",
+     "icon_neo": "snow"
+    },
+    {
+     "name": "Гирлянда",
+     "link": "https://tvigl.github.io/plugins/new_year3.js",
+     "descr": "Новогодняя гирлянда",
+     "author": "@tvigl",
+     "color": "#a597ff",
+     "icon_neo": "garland"
+    },
+    {
+     "name": "Снег (Nemiroff)",
+     "link": "https://nemiroff.github.io/lampa/snow.js",
+     "descr": "Снег",
+     "author": "@nemiroff",
+     "color": "#a597ff",
+     "icon_neo": "snow"
+    },
+    {
+     "name": "Дождь",
+     "link": "https://weritos666.github.io/rain_realistic_sound.js",
+     "descr": "Дождь со звуком",
+     "author": "@weritos666",
+     "color": "#a597ff",
+     "icon_neo": "rain"
+    },
+    {
+     "name": "Туман",
+     "link": "https://mulumuu.github.io/mulumuu.githib.io/Vanta.js",
+     "descr": "Анимированный туман",
+     "author": "@mulumuu",
+     "color": "#a597ff",
+     "icon_neo": "fog"
+    }
+   ]
+  },
+  {
+   "hpu": "neo_adult",
+   "title": "18+",
+   "results": [
+    {
+     "name": "18+",
+     "link": "https://bwa.ad/re",
+     "descr": "Контент для взрослых",
+     "author": "@bwa.ad",
+     "color": "#5b6478",
+     "icon_neo": "adult"
+    }
+   ]
+  }
+ ]
+}
