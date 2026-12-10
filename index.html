@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="./vender/scrollbar/jquery.scrollbar.css">
     <link rel="stylesheet" href="./vender/keypad/style.css">
 
-    <link rel="preload" href="app.min.js?v=neo-2810a42d37" as="script">
+    <link rel="preload" href="app.min.js?v=neo-bdbfeca4fa" as="script">
     <link rel="stylesheet" href="css/app.css?v=4.56">
     <link rel="stylesheet" href="neo/theme.css">
     <style>
@@ -38,7 +38,8 @@
         #neo-boot .nb-center{position:relative;display:flex;flex-direction:column;align-items:center}
         #neo-boot .nb-logo{width:17vmin;height:auto;overflow:visible;filter:drop-shadow(0 .8vmin 3vmin rgba(139,124,255,.55))}
         #neo-boot .nb-p{opacity:0;transform-box:fill-box;transform-origin:50% 100%;animation:nb-rise .7s cubic-bezier(.2,.8,.2,1) forwards}
-        #neo-boot .nb-p1{animation-delay:.05s}#neo-boot .nb-p2{animation-delay:.2s}#neo-boot .nb-p3{animation-delay:.35s}#neo-boot .nb-p4{animation-delay:.5s;transform-origin:50% 50%;animation-name:nb-pop}
+        #neo-boot .nb-p1{animation-delay:.05s}#neo-boot .nb-p2{animation-delay:.2s}#neo-boot .nb-p3{animation-delay:.35s}#neo-boot .nb-p3,#neo-boot .nb-p4{transform-origin:50% 50%;animation:nb-pop .7s cubic-bezier(.2,.8,.2,1) .35s forwards,nb-twinkle 2.4s ease-in-out 1.2s infinite}#neo-boot .nb-p4{animation-delay:.5s,1.6s}#neo-boot .nb-p2{transform-origin:50% 50%;animation-name:nb-pop}
+        @keyframes nb-twinkle{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.7)}}
         #neo-boot .nb-shine{position:absolute;top:0;left:50%;width:17vmin;height:16vmin;margin-left:-8.5vmin;overflow:hidden;border-radius:50%;pointer-events:none}
         #neo-boot .nb-shine::after{content:"";position:absolute;top:-20%;bottom:-20%;width:35%;left:0;background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.55),rgba(255,255,255,0));transform:translateX(-150%) skewX(-15deg);animation:nb-sweep 2.6s ease-in-out .9s infinite}
         #neo-boot .nb-title{margin-top:3.2vmin;font-size:4.2vmin;letter-spacing:1.6vmin;font-weight:300;opacity:0;animation:nb-fade .8s ease-out .6s forwards;white-space:nowrap}
@@ -60,6 +61,11 @@
 <body style="background: #080B12;">
     <script>
         window.youtube_lazy_load = true
+        // Web version only (the apps carry their files inside): keep the site on the device,
+        // so the next start does not wait for GitHub.
+        if (!window.__TAURI_INTERNALS__ && 'serviceWorker' in navigator && location.protocol === 'https:') {
+            try { navigator.serviceWorker.register('./sw.js').catch(function () {}); } catch (e) {}
+        }
     </script>
 
     <div id="neo-boot">
@@ -68,10 +74,10 @@
             <svg class="nb-logo" viewBox="0 0 110 104" xmlns="http://www.w3.org/2000/svg">
                 <defs>
                     <linearGradient id="nb-g" x1="55" y1="0" x2="55" y2="104" gradientUnits="userSpaceOnUse">
-                        <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.45" stop-color="#E4E2FF"/><stop offset="0.75" stop-color="#A99EFF"/><stop offset="1" stop-color="#5FE0D2"/>
+                        <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.45" stop-color="#FFF1D6"/><stop offset="0.75" stop-color="#C7B8FF"/><stop offset="1" stop-color="#5FE0D2"/>
                     </linearGradient>
                 </defs>
-                <g fill="url(#nb-g)"><path class="nb-p nb-p1" d="M81.6744 103.11C98.5682 93.7234 110 75.6967 110 55C110 24.6243 85.3757 0 55 0C24.6243 0 0 24.6243 0 55C0 75.6967 11.4318 93.7234 28.3255 103.11C14.8869 94.3724 6 79.224 6 62C6 34.938 27.938 13 55 13C82.062 13 104 34.938 104 62C104 79.224 95.1131 94.3725 81.6744 103.11Z"/><path class="nb-p nb-p2" d="M92.9546 80.0076C95.5485 74.5501 97 68.4446 97 62C97 38.804 78.196 20 55 20C31.804 20 13 38.804 13 62C13 68.4446 14.4515 74.5501 17.0454 80.0076C16.3618 77.1161 16 74.1003 16 71C16 49.4609 33.4609 32 55 32C76.5391 32 94 49.4609 94 71C94 74.1003 93.6382 77.1161 92.9546 80.0076Z"/><path class="nb-p nb-p3" d="M55 89C69.3594 89 81 77.3594 81 63C81 57.9297 79.5486 53.1983 77.0387 49.1987C82.579 54.7989 86 62.5 86 71C86 88.1208 72.1208 102 55 102C37.8792 102 24 88.1208 24 71C24 62.5 27.421 54.7989 32.9613 49.1987C30.4514 53.1983 29 57.9297 29 63C29 77.3594 40.6406 89 55 89Z"/><path class="nb-p nb-p4" d="M73 63C73 72.9411 64.9411 81 55 81C45.0589 81 37 72.9411 37 63C37 53.0589 45.0589 45 55 45C64.9411 45 73 53.0589 73 63Z"/></g>
+                <g fill="url(#nb-g)"><path class="nb-p nb-p1" fill-rule="evenodd" opacity=".55" d="M55 16a38 38 0 1 1 0 76a38 38 0 1 1 0-76ZM55 19.2a34.8 34.8 0 1 0 0 69.6a34.8 34.8 0 1 0 0-69.6Z"/><path class="nb-p nb-p2" d="M55 5Q60.28 48.12 99 54Q60.28 59.88 55 103Q49.72 59.88 11 54Q49.72 48.12 55 5Z"/><path class="nb-p nb-p3" d="M92 4Q93.54 13.46 103 15Q93.54 16.54 92 26Q90.46 16.54 81 15Q90.46 13.46 92 4Z"/><path class="nb-p nb-p4" d="M18 84Q19.12 89.88 25 91Q19.12 92.12 18 98Q16.88 92.12 11 91Q16.88 89.88 18 84Z"/></g>
             </svg>
             <div class="nb-shine"></div>
             <div class="nb-title"><span class="nb-lampa">ЗОРЯ</span><span class="nb-neo">ТВ</span></div>
@@ -100,7 +106,7 @@
 
     <script>
         var lampa_url     = '';
-        var cache_version = 'neo-2810a42d37'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
+        var cache_version = 'neo-bdbfeca4fa'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
             
         function urlJoin(base, add) {
             if (base.charAt(base.length - 1) !== '/') {

@@ -970,6 +970,59 @@
     });
   }
 
+  /* ------------------------------------------------------------ settings menu */
+
+  // Each section of the settings menu gets its own coloured tile and a short line under the name.
+  var SETTINGS_LOOK = {
+    account: ['usersync', '#8b7cff', 'Аккаунт CUB: закладки и история на всех устройствах'],
+    interface: ['layout', '#36d6c5', 'Размер, анимации, вид карточек'],
+    content_rows: ['rows', '#ff8a5b', 'Какие ряды и каналы показывать на главной'],
+    player: ['play', '#ff5d8f', 'Плеер, качество, субтитры'],
+    parser: ['radar', '#ffb84d', 'Поиск раздач по трекерам'],
+    server: ['server', '#4dabff', 'Адрес и настройки TorrServer'],
+    tmdb: ['film', '#21d07a', 'Каталог фильмов, язык и прокси'],
+    plugins: ['puzzle', '#b18cff', 'Плагины и магазин Зоря ТВ'],
+    parental_control: ['lock', '#ff6b6b', 'PIN-код и ограничения'],
+    data: ['database', '#5ec8f2', 'Кеш, память и очистка'],
+    remote_configuration: ['cloud', '#9bd84a', 'Настроить с телефона или компьютера'],
+    more: ['dots', '#9aa6b8', 'Остальные параметры'],
+    neo: ['zorya', '#ffcf70', 'Тема, фон и функции Зоря ТВ']
+  };
+
+  function decorateSettings(root) {
+    if (!window.neoIcon) return;
+    var list = root.querySelectorAll('.settings-folder');
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (el.getAttribute('data-neo-look')) continue;
+      var look = SETTINGS_LOOK[el.getAttribute('data-component')] || ['plug', '#7c8aa5', ''];
+      var icon = el.querySelector('.settings-folder__icon');
+      if (!icon) continue;
+      el.setAttribute('data-neo-look', '1');
+      el.classList.add('neo-set');
+      el.style.setProperty('--neo-ic', look[1]);
+      icon.innerHTML = window.neoIcon(look[0]);
+      var name = el.querySelector('.settings-folder__name');
+      if (name && look[2] && !el.querySelector('.neo-set__descr')) {
+        var d = document.createElement('div');
+        d.className = 'neo-set__descr';
+        d.textContent = look[2];
+        name.appendChild(d);
+      }
+    }
+  }
+
+  function watchSettings() {
+    if (!Lampa.Settings || !Lampa.Settings.listener) return;
+    Lampa.Settings.listener.follow('open', function (e) {
+      if (e && e.name !== 'main') return;
+      var body = (e && e.body && e.body[0]) || document.querySelector('.settings__body');
+      if (body) decorateSettings(body);
+      // Plugins add their own sections a moment later.
+      setTimeout(function () { var b = document.querySelector('.settings__body'); if (b) decorateSettings(b); }, 300);
+    });
+  }
+
   /* ------------------------------------------------------------ start */
 
   function start() {
@@ -986,6 +1039,7 @@
     prefetchCards();
     hookStore();
     watchExtensions();
+    watchSettings();
     Lampa.Listener.follow('menu', function (e) { if (e.type === 'start') dropCubMenu(e.body); });
     var ready = function () {
       dropCubMenu(document.querySelector('.menu'));
