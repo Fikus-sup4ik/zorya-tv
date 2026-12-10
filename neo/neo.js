@@ -1065,6 +1065,7 @@
     var last = '';
     var shownAt = 0;
     var settled = 0;
+    var sawLoad = false;
     var timeline = window.__neoTimeline = [];
     // Every loading status of Lampa with its exact time (for measuring the start).
     var watch = null;
@@ -1099,7 +1100,10 @@
       if (ready && !shownAt) shownAt = Date.now();
       // Lampa marks a screen that is still loading with .activity--load (that is its spinner).
       var act = document.querySelector('.activity--active');
-      var done = !!act && !/activity--load/.test(act.className);
+      // On a slow TV the screen exists for a moment before its loading starts: wait until the loading
+      // has been seen and is over, or the screen already shows cards.
+      if (act && /activity--load/.test(act.className)) sawLoad = true;
+      var done = !!act && !/activity--load/.test(act.className) && (sawLoad || !!act.querySelector('.card'));
       settled = ready && done ? settled + 1 : 0;
       if (settled >= 2 || (ready && Date.now() - shownAt > 10000) || asking || Date.now() - started > 30000) {
         clearInterval(timer);
