@@ -1032,7 +1032,10 @@
         if (label) label.textContent = text;
         timeline.push([Math.round(performance.now()), text]);
       }
-      if (window.show_app || window.appready || Date.now() - started > 30000) {
+      // First start on a new device: Lampa asks for the language before anything else.
+      var asking = false;
+      try { asking = !!(window.Lampa && Lampa.Controller && Lampa.Controller.enabled().name === 'language'); } catch (e) {}
+      if (window.show_app || window.appready || asking || Date.now() - started > 30000) {
         clearInterval(timer);
         timeline.push([Math.round(performance.now()), 'app shown']);
         setTimeout(function () { if (watch) watch.disconnect(); }, 3000);
