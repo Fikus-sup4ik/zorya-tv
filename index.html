@@ -32,7 +32,7 @@
     <link rel="stylesheet" href="neo/theme.css">
     <style>
         /* LAMPA NEO boot screen: inline so it paints on the first frame; transform/opacity only. */
-        #neo-boot{position:fixed;inset:0;z-index:1000;background:#080B12;display:flex;align-items:center;justify-content:center;font-family:"SegoeUI",sans-serif;color:#fff;transition:opacity .4s ease}
+        #neo-boot{position:fixed;inset:0;z-index:1000;background:#080B12;display:flex;align-items:center;justify-content:center;font-family:"SegoeUI",sans-serif;color:#fff;transition:opacity .25s ease}
         #neo-boot.nb-hide{opacity:0;pointer-events:none}
         #neo-boot .nb-glow{position:absolute;left:50%;top:44%;width:70vmin;height:70vmin;margin:-35vmin 0 0 -35vmin;border-radius:50%;background:radial-gradient(closest-side,rgba(139,124,255,.30),rgba(54,214,197,.10) 60%,rgba(8,11,18,0));animation:nb-breathe 3.2s ease-in-out infinite}
         #neo-boot .nb-center{position:relative;display:flex;flex-direction:column;align-items:center}
@@ -81,8 +81,6 @@
             </svg>
             <div class="nb-shine"></div>
             <div class="nb-title"><span class="nb-lampa">ЗОРЯ</span><span class="nb-neo">ТВ</span></div>
-            <div class="nb-bar"><i></i></div>
-            <div class="nb-status">Запуск</div>
         </div>
     </div>
 

@@ -1063,6 +1063,7 @@
     var label = boot.querySelector('.nb-status');
     var started = Date.now();
     var last = '';
+    var shownAt = 0;
     var timeline = window.__neoTimeline = [];
     // Every loading status of Lampa with its exact time (for measuring the start).
     var watch = null;
@@ -1089,14 +1090,19 @@
       // First start on a new device: Lampa asks for the language before anything else.
       var asking = false;
       try { asking = !!(window.Lampa && Lampa.Controller && Lampa.Controller.enabled().name === 'language'); } catch (e) {}
-      if (window.show_app || window.appready || asking || Date.now() - started > 30000) {
+      // Stay over the page until the first screen has its cards, so Lampa's own spinner is never seen
+      // (a page without cards, such as an empty history, is let through after 2.5 s).
+      var ready = window.show_app || window.appready;
+      if (ready && !shownAt) shownAt = Date.now();
+      var filled = !!document.querySelector('.activity--active .card, .activity--active .empty, .activity--active .bookmarks-folder');
+      if ((ready && (filled || Date.now() - shownAt > 2500)) || asking || Date.now() - started > 30000) {
         clearInterval(timer);
         timeline.push([Math.round(performance.now()), 'app shown']);
         setTimeout(function () { if (watch) watch.disconnect(); }, 3000);
         boot.classList.add('nb-hide');
         setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
       }
-    }, 120);
+    }, 60);
   })();
 
   (function wait() {
