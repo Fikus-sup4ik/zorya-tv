@@ -529,6 +529,35 @@
 
   var sleepTimer = null;
 
+  /* ------------------------------------------------------------ external players */
+
+  // Settings → Зоря ТВ → «Плеер»: the film plays in Lampa's own player or in a player installed
+  // on the device (Just Player, Just+, DDD Player, VLC…). The list comes from Android itself.
+  function installedPlayers() {
+    if (!NN || !NN.playersList) return [];
+    try { return JSON.parse(NN.playersList()) || []; } catch (e) { return []; }
+  }
+
+  function playerChoices() {
+    var v = { inner: 'Встроенный (Lampa)' };
+    installedPlayers().forEach(function (p) { v[p.pkg] = p.name; });
+    var cur = Lampa.Storage.get('neo_player', 'inner');
+    if (cur && !v[cur]) v[cur] = cur + ' (не установлен)';
+    return v;
+  }
+
+  window.neoExternalPlayer = function (data) {
+    var pkg = Lampa.Storage.get('neo_player', 'inner');
+    if (!pkg || pkg === 'inner' || !NN || !NN.playExternal || !data || typeof data.url !== 'string') return false;
+    var url = data.url;
+    try { if (Lampa.Torserver && Lampa.Torserver.toPlayUrl) url = Lampa.Torserver.toPlayUrl(url); } catch (e) {}
+    var title = String(data.title || '').replace(/<[^>]*>/g, '').trim();
+    var pos = data.timeline && data.timeline.time > 0 ? Math.round(data.timeline.time * 1000) : 0;
+    if (NN.playExternal(pkg, url, title, pos)) return true;
+    Lampa.Noty.show('Не удалось открыть выбранный плеер — играет встроенный');
+    return false;
+  };
+
   function armSleep() {
     clearTimeout(sleepTimer);
     sleepTimer = null;
@@ -1336,11 +1365,14 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
+      ['neo_player', 'select', null, 'inner', 'Плеер', 'Чем открывать фильмы: встроенный плеер или установленный на устройстве (Just Player, Just+, DDD Player…)'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
 
     if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_downloads'; });
+    if (NN && NN.playersList) params.forEach(function (p) { if (p[0] === 'neo_player') p[2] = playerChoices(); });
+    else params = params.filter(function (p) { return p[0] !== 'neo_player'; });
     if (NN && NN.iconGet) Lampa.Storage.set('neo_app_icon', NN.iconGet() || 'zorya');
     if (NN && NN.iconSet) params.push(['neo_app_icon', 'select', ICON_CHOICES, (NN.iconGet && NN.iconGet()) || 'zorya', 'Иконка приложения',
       'Как Зоря выглядит на главном экране телевизора или телефона']);
