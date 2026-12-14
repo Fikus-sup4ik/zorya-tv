@@ -1365,7 +1365,7 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
-      ['neo_player', 'select', null, 'inner', 'Плеер', 'Чем открывать фильмы: встроенный плеер или установленный на устройстве (Just Player, Just+, DDD Player…)'],
+      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, Just Player (встроен в Зорю) или установленный на устройстве (Just+, DDD Player…)'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
@@ -1382,6 +1382,7 @@
       if (p[2]) param.values = p[2];
       A.addParam({
         component: p[0] === 'neo_player' ? 'player' : 'neo',
+        prepend: p[0] === 'neo_player',
         param: param,
         field: { name: p[4], description: p[5] },
         onChange: function () {
