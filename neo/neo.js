@@ -870,13 +870,18 @@
 
   function addDownloadsMenu() {
     refreshNN();
-    if (!canDownload || document.querySelector('.menu__item[data-action="neo_downloads"]')) return;
-    var list = document.querySelector('.menu .menu__list');
+    if (!canDownload) return;
+    var shown = function (el) { return el && el.offsetParent !== null; };
+    // plugins can keep hidden copies of the menu: the item goes into the one on screen
+    var lists = [].slice.call(document.querySelectorAll('.menu .menu__list')).filter(shown);
+    var list = lists[0];
     if (!list) return;
+    var menu = list.closest('.menu') || list.parentNode;
+    if (menu.querySelector('.menu__item[data-action="neo_downloads"]')) return;
     var item = $('<li class="menu__item selector" data-action="neo_downloads"><div class="menu__ico">' + ICON_DL +
       '</div><div class="menu__text">Загрузки</div></li>');
     item.on('hover:enter', openDownloads);
-    var after = document.querySelector('.menu .menu__item[data-action="history"]') || document.querySelector('.menu .menu__item[data-action="favorite"]');
+    var after = menu.querySelector('.menu__item[data-action="history"]') || menu.querySelector('.menu__item[data-action="favorite"]');
     if (after) $(after).after(item); else $(list).append(item);
   }
 
@@ -1479,6 +1484,12 @@
       saveBootScripts();
       addMenuItem();
       addDownloadsMenu();
+      // plugins may rebuild the menu after start: the item is put back
+      var tries = 0;
+      var keep = setInterval(function () {
+        addDownloadsMenu();
+        if (++tries > 40) clearInterval(keep);
+      }, 1500);
       addHeadButton();
       Lampa.Storage.set('neo_sleep', '0');
     };
