@@ -371,82 +371,7 @@
     }
 
     var vote = card.querySelector('.card__vote');
-    var data = card.card_data || {};
-    if (!vote && data.vote_average > 0) {
-      vote = document.createElement('div');
-      vote.className = 'card__vote';
-      vote.textContent = (Math.round(data.vote_average * 10) / 10).toFixed(1);
-      view.appendChild(vote);
-    }
     if (vote) rateClass(vote, parseFloat(vote.textContent));
-    if (on('neo_ended') && data.id && mediaOf(data) === 'tv' && (!data.source || data.source === 'tmdb')) endedLabel(card, data);
-  }
-
-  /* ------------------------------------------------------------ «Завершено» on series cards */
-
-  // TMDB lists do not say whether a series has ended, so each series card asks TMDB once
-  // (two requests at a time, only for cards on screen). Answers are kept on the device:
-  // ended series for 30 days, running ones for a day.
-  var ENDED_KEY = 'neo_ended_cache';
-  var endedCache = null;
-  var endedQueue = [];
-  var endedBusy = 0;
-
-  function endedStore() {
-    if (!endedCache) {
-      endedCache = Lampa.Storage.get(ENDED_KEY, '{}') || {};
-      var now = Date.now(), n = 0;
-      Object.keys(endedCache).forEach(function (k) { var v = endedCache[k]; if (!v || v.x < now) delete endedCache[k]; else n++; });
-      if (n > 3000) endedCache = {};
-    }
-    return endedCache;
-  }
-
-  var endedSave = null;
-  function endedRemember(id, v) {
-    endedStore()[id] = v;
-    clearTimeout(endedSave);
-    endedSave = setTimeout(function () { Lampa.Storage.set(ENDED_KEY, endedCache); }, 2000);
-  }
-
-  function endedPaint(card, v) {
-    var age = card.querySelector('.card__age');
-    if (!age || !v || !v.e) return;
-    var first = (card.card_data.first_air_date || '').slice(0, 4);
-    var last = v.y || '';
-    var years = first && last && first !== last ? first + '\u2013' + last : (last || first);
-    age.textContent = (years ? years + ' \u00b7 ' : '') + 'Завершено';
-    age.classList.add('neo-ended');
-  }
-
-  function endedPump() {
-    while (endedBusy < 2 && endedQueue.length) {
-      (function (job) {
-        endedBusy++;
-        var net = new Lampa.Reguest();
-        var done = function (json) {
-          endedBusy--;
-          if (json && json.id) {
-            var ended = json.status === 'Ended' || json.status === 'Canceled';
-            var v = { e: ended ? 1 : 0, y: (json.last_air_date || '').slice(0, 4), x: Date.now() + (ended ? 30 : 1) * DAY };
-            endedRemember(job.id, v);
-            job.cards.forEach(function (c) { if (document.body.contains(c)) endedPaint(c, v); });
-          }
-          endedPump();
-        };
-        net.silent(Lampa.TMDB.api('tv/' + job.id + '?api_key=' + Lampa.TMDB.key() + '&language=' + (Lampa.Storage.get('tmdb_lang', 'ru') || 'ru')), done, function () { done(null); });
-      })(endedQueue.shift());
-    }
-  }
-
-  function endedLabel(card, data) {
-    var v = endedStore()[data.id];
-    if (v) return endedPaint(card, v);
-    var job = endedQueue.find ? endedQueue.find(function (j) { return j.id === data.id; }) : null;
-    if (job) { job.cards.push(card); return; }
-    if (endedQueue.length > 60) endedQueue.shift();
-    endedQueue.push({ id: data.id, cards: [card] });
-    endedPump();
   }
 
   function rateClass(el, value) {
@@ -513,6 +438,7 @@
     }
 
     addCardDownloadButton(body, movie);
+    addResumeButton(body, movie);
 
     var rate = body.querySelector('.rate--tmdb > div');
     if (rate && on('neo_rating_colors')) rateClass(rate.parentNode, parseFloat(rate.textContent));
@@ -527,6 +453,156 @@
         details.appendChild(span);
       }
     }
+  }
+
+  /* ------------------------------------------------------------ «Продолжить»: straight to the player, last source */
+  // When something starts playing, Зоря remembers the card, the playlist from the source and the episode.
+  // On the card a «Продолжить» button then opens the player at once (next episode if this one is finished).
+  // If the old link no longer answers, it opens the same source again (the button pressed last time).
+  var RESUME_KEY = 'neo_resume';
+  var RESUME_MAX = 40;
+
+  function resumeAll() {
+    var o = Lampa.Storage.get(RESUME_KEY, '{}');
+    return o && typeof o === 'object' ? o : {};
+  }
+
+  function resumeSave(all) {
+    var ids = Object.keys(all);
+    if (ids.length > RESUME_MAX) {
+      ids.sort(function (a, b) { return (all[a].t || 0) - (all[b].t || 0); });
+      ids.slice(0, ids.length - RESUME_MAX).forEach(function (id) { delete all[id]; });
+    }
+    Lampa.Storage.set(RESUME_KEY, all);
+  }
+
+  function plainItem(i) {
+    var o = { url: i.url, title: String(i.title || '').replace(/<[^>]*>/g, '').slice(0, 120) };
+    if (i.timeline && i.timeline.hash) o.hash = i.timeline.hash;
+    if (i.quality && typeof i.quality === 'object') {
+      var q = {}, any = false;
+      Object.keys(i.quality).forEach(function (k) { if (typeof i.quality[k] === 'string') { q[k] = i.quality[k]; any = true; } });
+      if (any) o.quality = q;
+    }
+    if (Array.isArray(i.subtitles)) o.subtitles = i.subtitles.filter(function (s) { return s && typeof s.url === 'string'; }).slice(0, 20);
+    if (i.season) o.season = i.season;
+    if (i.episode) o.episode = i.episode;
+    return o;
+  }
+
+  function rememberPlay(data) {
+    try {
+      if (!data || data.iptv || data.youtube || data.continue_play || typeof data.url !== 'string') return;
+      var act = Lampa.Activity.active() || {};
+      var card = data.card || act.movie || act.card;
+      if (!card || !card.id) return;
+      var list = [];
+      try { list = Lampa.PlayerPlaylist.get() || []; } catch (e) {}
+      var items = list.filter(function (i) { return i && typeof i.url === 'string'; }).slice(0, 300).map(plainItem);
+      var idx = -1;
+      items.forEach(function (x, n) { if (x.url === data.url) idx = n; });
+      if (idx < 0) { items = [plainItem(data)]; idx = 0; } // playlist of another title
+      var all = resumeAll();
+      var old = all[card.id] || {};
+      all[card.id] = { t: Date.now(), items: items, idx: idx, btn: old.btn || '', name: card.name || card.title || '' };
+      resumeSave(all);
+    } catch (e) { console.error('Зоря ТВ', 'resume', e); }
+  }
+
+  function rememberSourceButton(cardId, btn) {
+    var cls = (btn.className || '').split(/\s+/).filter(function (c) {
+      return c && c !== 'selector' && c !== 'focus' && c !== 'full-start__button' && c !== 'hide' && c !== 'neo-resume';
+    });
+    if (!cls.length || cls.indexOf('button--book') >= 0 || cls.indexOf('button--options') >= 0 ||
+      cls.indexOf('button--subscribe') >= 0 || cls.indexOf('view--trailer') >= 0 || cls.indexOf('button--reaction') >= 0) return;
+    var all = resumeAll();
+    var rec = all[cardId] || { t: 0, items: [], idx: 0 };
+    rec.btn = '.' + cls.join('.');
+    all[cardId] = rec;
+    resumeSave(all);
+  }
+
+  function resumePick(rec) {
+    var i = Math.min(rec.idx || 0, rec.items.length - 1);
+    var it = rec.items[i];
+    if (it && it.hash && rec.items[i + 1]) {
+      var v = Lampa.Timeline.view(it.hash);
+      if (v && v.percent >= 90) i++;
+    }
+    return i;
+  }
+
+  function probeUrl(url, done) {
+    var finished = false;
+    var finish = function (ok) { if (!finished) { finished = true; done(ok); } };
+    setTimeout(function () { finish(true); }, 3500); // slow answer: let the player try
+    if (!/^https?:\/\//i.test(url) || !window.fetch) return finish(true);
+    fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, cache: 'no-store' }).then(function (r) {
+      finish(r.ok || r.status === 206);
+    }).catch(function () {
+      // no CORS on this host: only check that it answers at all
+      fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(function () { finish(true); }).catch(function () { finish(false); });
+    });
+  }
+
+  function resumeFallback(body, rec) {
+    var b = rec.btn ? body.querySelector(rec.btn) : null;
+    if (!b) b = body.querySelector('.button--play');
+    if (b) $(b).trigger('hover:enter');
+  }
+
+  function resumePlay(body, card, rec) {
+    var i = resumePick(rec);
+    var it = rec.items[i];
+    if (!it) return resumeFallback(body, rec);
+    Lampa.Loading.start(function () { Lampa.Loading.stop(); });
+    probeUrl(it.url, function (ok) {
+      Lampa.Loading.stop();
+      if (!ok) {
+        Lampa.Noty.show('Старая ссылка не отвечает — открываю источник');
+        return resumeFallback(body, rec);
+      }
+      var list = rec.items.map(function (x) {
+        var o = { url: x.url, title: x.title, card: card };
+        if (x.quality) o.quality = x.quality;
+        if (x.subtitles) o.subtitles = x.subtitles;
+        if (x.season) o.season = x.season;
+        if (x.episode) o.episode = x.episode;
+        if (x.hash) o.timeline = Lampa.Timeline.view(x.hash);
+        return o;
+      });
+      Lampa.Player.play(list[i]);
+      Lampa.Player.playlist(list);
+    });
+  }
+
+  function addResumeButton(body, movie) {
+    if (!movie || !movie.id) return;
+    var buttons = body.querySelector('.full-start-new__buttons') || body.querySelector('.full-start__buttons');
+    if (!buttons) return;
+    if (!buttons.__neoResumeWatch) {
+      buttons.__neoResumeWatch = true;
+      $(buttons).on('hover:enter', '.full-start__button', function () { rememberSourceButton(movie.id, this); });
+    }
+    var rec = resumeAll()[movie.id];
+    if (!rec || !rec.items || !rec.items.length || buttons.querySelector('.neo-resume')) return;
+    var i = resumePick(rec);
+    var it = rec.items[i] || {};
+    var label = it.season && it.episode ? 'S' + it.season + ' E' + it.episode : (rec.items.length > 1 ? it.title : '');
+    var btn = document.createElement('div');
+    btn.className = 'full-start__button selector neo-resume';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg><span></span>';
+    btn.querySelector('span').textContent = 'Продолжить' + (label ? ' · ' + label : '');
+    $(btn).on('hover:enter', function () { resumePlay(body, movie, resumeAll()[movie.id] || rec); });
+    buttons.insertBefore(btn, buttons.firstChild);
+  }
+
+  function watchPlayerForResume() {
+    if (!Lampa.Player || !Lampa.Player.listener) return;
+    // sources set the playlist right after play(): read it a moment later
+    var later = function (data) { setTimeout(function () { rememberPlay(data); }, 400); };
+    Lampa.Player.listener.follow('start', later);
+    Lampa.Player.listener.follow('external', later);
   }
 
   /* ------------------------------------------------------------ random movie */
@@ -587,64 +663,6 @@
     var close = function () { Lampa.Modal.close(); Lampa.Controller.toggle(back === 'modal' ? 'content' : back); };
     html.find('.neo-support__close').on('hover:enter', close);
     Lampa.Modal.open({ title: 'Підтримати автора', html: html, size: 'small', onBack: close });
-  }
-
-  /* ------------------------------------------------------------ PC: rows scroll with the mouse */
-
-  // On a computer the film rows (horizontal lines) only moved with the arrow keys. Now:
-  //  - hovering a row shows ‹ › buttons at its edges, a click moves it by most of a screen;
-  //  - a touchpad's sideways swipe or Shift + wheel moves the row under the pointer.
-  // Lampa's own Scroll of the row does the moving, so focus and loading of more cards stay as they were.
-  function addPcRowScroll() {
-    if (window.__neoPcRows) return;
-    window.__neoPcRows = true;
-    if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
-
-    var cur = null;
-    var prev = $('<div class="neo-rowarrow neo-rowarrow--prev">‹</div>');
-    var next = $('<div class="neo-rowarrow neo-rowarrow--next">›</div>');
-    $('body').append(prev).append(next);
-
-    function rowOf(el) {
-      var r = el && el.closest ? el.closest('.scroll--horizontal') : null;
-      if (!r || !r.Scroll) return null;
-      var body = r.querySelector('.scroll__body');
-      return body && body.scrollWidth > r.offsetWidth + 10 ? r : null;
-    }
-    function hide() { cur = null; prev.removeClass('show'); next.removeClass('show'); }
-    function place(r) {
-      cur = r;
-      var b = r.getBoundingClientRect();
-      var top = Math.round(b.top + b.height / 2);
-      prev.css({ top: top + 'px', left: Math.round(b.left + 6) + 'px' }).addClass('show');
-      next.css({ top: top + 'px', left: Math.round(b.right - 6) + 'px' }).addClass('show');
-    }
-    function move(dir) {
-      if (!cur) return;
-      cur.Scroll.wheel(dir * Math.max(300, Math.round(cur.offsetWidth * 0.75)));
-    }
-
-    document.addEventListener('mousemove', function (e) {
-      if (e.target === prev[0] || e.target === next[0]) return;
-      var r = rowOf(e.target);
-      if (r) place(r); else if (cur) hide();
-    }, true);
-    window.addEventListener('scroll', hide, true);
-    [[prev, -1], [next, 1]].forEach(function (a) {
-      a[0].on('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
-      a[0].on('click', function (e) { e.preventDefault(); e.stopPropagation(); move(a[1]); });
-    });
-    document.addEventListener('wheel', function (e) {
-      var sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-      if (!sideways && !e.shiftKey) return;
-      var r = rowOf(e.target);
-      if (!r) return;
-      e.preventDefault(); e.stopPropagation();
-      var d = sideways ? e.deltaX : e.deltaY;
-      if (e.deltaMode === 1) d *= 40;
-      if (Math.abs(d) < 2) return;
-      r.Scroll.wheel(Math.max(-600, Math.min(600, d * 2)));
-    }, { capture: true, passive: false });
   }
 
   function addSupportMenu() {
@@ -964,43 +982,6 @@
         };
       }
     });
-  }
-
-  /* ------------------------------------------------------------ Ukrainian channels and streaming */
-
-  // TMDB knows Ukrainian channels and streaming services as "networks": Київстар ТБ, 1+1, 1+1 Україна,
-  // ICTV, СТБ, Новий канал, ТЕТ, Інтер, Суспільне, OLL.TV, НЛО TV. Two rows on the main screen:
-  // what is new there and what is popular there.
-  var UA_NETWORKS = '8582|1254|7496|1166|1206|3510|1326|1635|4222|5531|3401|9338|4223|1650';
-
-  function uaRow(name, title, index, sort) {
-    Lampa.ContentRows.add({
-      name: name,
-      title: title,
-      index: index,
-      screen: ['main'],
-      call: function () {
-        if (!on('neo_ua_rows')) return;
-        return function (call) {
-          var today = new Date().toISOString().slice(0, 10);
-          var url = 'discover/tv?with_networks=' + encodeURIComponent(UA_NETWORKS) + '&with_origin_country=UA&sort_by=' + sort +
-            (sort === 'first_air_date.desc' ? '&first_air_date.lte=' + today + '&vote_count.gte=1' : '') +
-            '&language=' + (Lampa.Storage.get('tmdb_lang', 'ru') || 'ru') + '&api_key=' + Lampa.TMDB.key();
-          var net = new Lampa.Reguest();
-          net.silent(Lampa.TMDB.api(url), function (json) {
-            var results = (json && json.results || []).filter(function (c) { return c && c.poster_path; });
-            if (results.length < 4) return call();
-            call({ title: title, results: results.slice(0, 20), source: 'tmdb' });
-          }, function () { call(); });
-        };
-      }
-    });
-  }
-
-  function addUaStreaming() {
-    if (!Lampa.ContentRows || !Lampa.ContentRows.add) return;
-    uaRow('neo_ua_new', '\ud83c\uddfa\ud83c\udde6 Нове на українських каналах і стримінгах', 3, 'first_air_date.desc');
-    uaRow('neo_ua_popular', '\ud83c\uddfa\ud83c\udde6 Популярне на українських стримінгах', 4, 'popularity.desc');
   }
 
   /* ------------------------------------------------------------ downloads (offline viewing) */
@@ -1531,8 +1512,6 @@
       ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
       ['neo_recs', 'trigger', null, true, 'Умные рекомендации', 'Ряд «Для вас» на главной: подобрано по истории, лайкам и закладкам, без уже просмотренного'],
       ['neo_smart_bookmarks', 'trigger', null, true, 'Умные папки в избранном', 'Сами собираются: «Скоро выйдет», «Ещё не смотрели», «Лучшее из несмотренного», любимые жанры'],
-      ['neo_ua_rows', 'trigger', null, true, 'Українські стримінги', 'Ряди на головній: нове й популярне на Київстар ТБ, 1+1, ICTV, СТБ, Новому, ТЕТ, Інтері, Суспільному, OLL.TV'],
-      ['neo_ended', 'trigger', null, true, '«Завершено» на серіалах', 'Під роком на картці серіалу: роки виходу і «Завершено», якщо серіал закінчився'],
       ['neo_smart_history', 'trigger', null, true, 'Умная история', 'История сама делится на ряды: сериалы, фильмы, лучшее и частые жанры'],
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
@@ -1908,14 +1887,13 @@
     addRecommendations();
     addSmartBookmarks();
     addSmartHistory();
-    addPcRowScroll();
-    addUaStreaming();
     autoMoveBookmarks(0);
     // TVs have 2–3 GB for everything: Lampa keeps 5 old pages with all their posters in memory.
     // On Android keep 3 unless the user chose a number in «Остальное».
     if (window.NeoNative && localStorage.getItem('pages_save_total') === null) Lampa.Storage.set('pages_save_total', '3');
     addLongPressDownload();
     watchPlayerForDownloads();
+    watchPlayerForResume();
     watchTorrentsForDownloads();
     applyTurbo();
     applyLook();
