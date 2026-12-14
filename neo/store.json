@@ -100,9 +100,9 @@
      "icon_neo": "play"
     },
     {
-     "name": "Lumio",
+     "name": "Факел",
      "link": "http://beta.mitsu.tv/plugins/lumio.js",
-     "descr": "Онлайн-просмотр Lumio",
+     "descr": "Онлайн-просмотр (плагин Lumio)",
      "author": "@beta.mitsu.tv",
      "color": "#36d6c5",
      "icon_neo": "play"

@@ -371,7 +371,82 @@
     }
 
     var vote = card.querySelector('.card__vote');
+    var data = card.card_data || {};
+    if (!vote && data.vote_average > 0) {
+      vote = document.createElement('div');
+      vote.className = 'card__vote';
+      vote.textContent = (Math.round(data.vote_average * 10) / 10).toFixed(1);
+      view.appendChild(vote);
+    }
     if (vote) rateClass(vote, parseFloat(vote.textContent));
+    if (on('neo_ended') && data.id && mediaOf(data) === 'tv' && (!data.source || data.source === 'tmdb')) endedLabel(card, data);
+  }
+
+  /* ------------------------------------------------------------ «Завершено» on series cards */
+
+  // TMDB lists do not say whether a series has ended, so each series card asks TMDB once
+  // (two requests at a time, only for cards on screen). Answers are kept on the device:
+  // ended series for 30 days, running ones for a day.
+  var ENDED_KEY = 'neo_ended_cache';
+  var endedCache = null;
+  var endedQueue = [];
+  var endedBusy = 0;
+
+  function endedStore() {
+    if (!endedCache) {
+      endedCache = Lampa.Storage.get(ENDED_KEY, '{}') || {};
+      var now = Date.now(), n = 0;
+      Object.keys(endedCache).forEach(function (k) { var v = endedCache[k]; if (!v || v.x < now) delete endedCache[k]; else n++; });
+      if (n > 3000) endedCache = {};
+    }
+    return endedCache;
+  }
+
+  var endedSave = null;
+  function endedRemember(id, v) {
+    endedStore()[id] = v;
+    clearTimeout(endedSave);
+    endedSave = setTimeout(function () { Lampa.Storage.set(ENDED_KEY, endedCache); }, 2000);
+  }
+
+  function endedPaint(card, v) {
+    var age = card.querySelector('.card__age');
+    if (!age || !v || !v.e) return;
+    var first = (card.card_data.first_air_date || '').slice(0, 4);
+    var last = v.y || '';
+    var years = first && last && first !== last ? first + '\u2013' + last : (last || first);
+    age.textContent = (years ? years + ' \u00b7 ' : '') + 'Завершено';
+    age.classList.add('neo-ended');
+  }
+
+  function endedPump() {
+    while (endedBusy < 2 && endedQueue.length) {
+      (function (job) {
+        endedBusy++;
+        var net = new Lampa.Reguest();
+        var done = function (json) {
+          endedBusy--;
+          if (json && json.id) {
+            var ended = json.status === 'Ended' || json.status === 'Canceled';
+            var v = { e: ended ? 1 : 0, y: (json.last_air_date || '').slice(0, 4), x: Date.now() + (ended ? 30 : 1) * DAY };
+            endedRemember(job.id, v);
+            job.cards.forEach(function (c) { if (document.body.contains(c)) endedPaint(c, v); });
+          }
+          endedPump();
+        };
+        net.silent(Lampa.TMDB.api('tv/' + job.id + '?api_key=' + Lampa.TMDB.key() + '&language=' + (Lampa.Storage.get('tmdb_lang', 'ru') || 'ru')), done, function () { done(null); });
+      })(endedQueue.shift());
+    }
+  }
+
+  function endedLabel(card, data) {
+    var v = endedStore()[data.id];
+    if (v) return endedPaint(card, v);
+    var job = endedQueue.find ? endedQueue.find(function (j) { return j.id === data.id; }) : null;
+    if (job) { job.cards.push(card); return; }
+    if (endedQueue.length > 60) endedQueue.shift();
+    endedQueue.push({ id: data.id, cards: [card] });
+    endedPump();
   }
 
   function rateClass(el, value) {
@@ -512,6 +587,64 @@
     var close = function () { Lampa.Modal.close(); Lampa.Controller.toggle(back === 'modal' ? 'content' : back); };
     html.find('.neo-support__close').on('hover:enter', close);
     Lampa.Modal.open({ title: 'Підтримати автора', html: html, size: 'small', onBack: close });
+  }
+
+  /* ------------------------------------------------------------ PC: rows scroll with the mouse */
+
+  // On a computer the film rows (horizontal lines) only moved with the arrow keys. Now:
+  //  - hovering a row shows ‹ › buttons at its edges, a click moves it by most of a screen;
+  //  - a touchpad's sideways swipe or Shift + wheel moves the row under the pointer.
+  // Lampa's own Scroll of the row does the moving, so focus and loading of more cards stay as they were.
+  function addPcRowScroll() {
+    if (window.__neoPcRows) return;
+    window.__neoPcRows = true;
+    if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
+
+    var cur = null;
+    var prev = $('<div class="neo-rowarrow neo-rowarrow--prev">‹</div>');
+    var next = $('<div class="neo-rowarrow neo-rowarrow--next">›</div>');
+    $('body').append(prev).append(next);
+
+    function rowOf(el) {
+      var r = el && el.closest ? el.closest('.scroll--horizontal') : null;
+      if (!r || !r.Scroll) return null;
+      var body = r.querySelector('.scroll__body');
+      return body && body.scrollWidth > r.offsetWidth + 10 ? r : null;
+    }
+    function hide() { cur = null; prev.removeClass('show'); next.removeClass('show'); }
+    function place(r) {
+      cur = r;
+      var b = r.getBoundingClientRect();
+      var top = Math.round(b.top + b.height / 2);
+      prev.css({ top: top + 'px', left: Math.round(b.left + 6) + 'px' }).addClass('show');
+      next.css({ top: top + 'px', left: Math.round(b.right - 6) + 'px' }).addClass('show');
+    }
+    function move(dir) {
+      if (!cur) return;
+      cur.Scroll.wheel(dir * Math.max(300, Math.round(cur.offsetWidth * 0.75)));
+    }
+
+    document.addEventListener('mousemove', function (e) {
+      if (e.target === prev[0] || e.target === next[0]) return;
+      var r = rowOf(e.target);
+      if (r) place(r); else if (cur) hide();
+    }, true);
+    window.addEventListener('scroll', hide, true);
+    [[prev, -1], [next, 1]].forEach(function (a) {
+      a[0].on('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+      a[0].on('click', function (e) { e.preventDefault(); e.stopPropagation(); move(a[1]); });
+    });
+    document.addEventListener('wheel', function (e) {
+      var sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (!sideways && !e.shiftKey) return;
+      var r = rowOf(e.target);
+      if (!r) return;
+      e.preventDefault(); e.stopPropagation();
+      var d = sideways ? e.deltaX : e.deltaY;
+      if (e.deltaMode === 1) d *= 40;
+      if (Math.abs(d) < 2) return;
+      r.Scroll.wheel(Math.max(-600, Math.min(600, d * 2)));
+    }, { capture: true, passive: false });
   }
 
   function addSupportMenu() {
@@ -831,6 +964,43 @@
         };
       }
     });
+  }
+
+  /* ------------------------------------------------------------ Ukrainian channels and streaming */
+
+  // TMDB knows Ukrainian channels and streaming services as "networks": Київстар ТБ, 1+1, 1+1 Україна,
+  // ICTV, СТБ, Новий канал, ТЕТ, Інтер, Суспільне, OLL.TV, НЛО TV. Two rows on the main screen:
+  // what is new there and what is popular there.
+  var UA_NETWORKS = '8582|1254|7496|1166|1206|3510|1326|1635|4222|5531|3401|9338|4223|1650';
+
+  function uaRow(name, title, index, sort) {
+    Lampa.ContentRows.add({
+      name: name,
+      title: title,
+      index: index,
+      screen: ['main'],
+      call: function () {
+        if (!on('neo_ua_rows')) return;
+        return function (call) {
+          var today = new Date().toISOString().slice(0, 10);
+          var url = 'discover/tv?with_networks=' + encodeURIComponent(UA_NETWORKS) + '&with_origin_country=UA&sort_by=' + sort +
+            (sort === 'first_air_date.desc' ? '&first_air_date.lte=' + today + '&vote_count.gte=1' : '') +
+            '&language=' + (Lampa.Storage.get('tmdb_lang', 'ru') || 'ru') + '&api_key=' + Lampa.TMDB.key();
+          var net = new Lampa.Reguest();
+          net.silent(Lampa.TMDB.api(url), function (json) {
+            var results = (json && json.results || []).filter(function (c) { return c && c.poster_path; });
+            if (results.length < 4) return call();
+            call({ title: title, results: results.slice(0, 20), source: 'tmdb' });
+          }, function () { call(); });
+        };
+      }
+    });
+  }
+
+  function addUaStreaming() {
+    if (!Lampa.ContentRows || !Lampa.ContentRows.add) return;
+    uaRow('neo_ua_new', '\ud83c\uddfa\ud83c\udde6 Нове на українських каналах і стримінгах', 3, 'first_air_date.desc');
+    uaRow('neo_ua_popular', '\ud83c\uddfa\ud83c\udde6 Популярне на українських стримінгах', 4, 'popularity.desc');
   }
 
   /* ------------------------------------------------------------ downloads (offline viewing) */
@@ -1361,6 +1531,8 @@
       ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
       ['neo_recs', 'trigger', null, true, 'Умные рекомендации', 'Ряд «Для вас» на главной: подобрано по истории, лайкам и закладкам, без уже просмотренного'],
       ['neo_smart_bookmarks', 'trigger', null, true, 'Умные папки в избранном', 'Сами собираются: «Скоро выйдет», «Ещё не смотрели», «Лучшее из несмотренного», любимые жанры'],
+      ['neo_ua_rows', 'trigger', null, true, 'Українські стримінги', 'Ряди на головній: нове й популярне на Київстар ТБ, 1+1, ICTV, СТБ, Новому, ТЕТ, Інтері, Суспільному, OLL.TV'],
+      ['neo_ended', 'trigger', null, true, '«Завершено» на серіалах', 'Під роком на картці серіалу: роки виходу і «Завершено», якщо серіал закінчився'],
       ['neo_smart_history', 'trigger', null, true, 'Умная история', 'История сама делится на ряды: сериалы, фильмы, лучшее и частые жанры'],
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
@@ -1736,6 +1908,8 @@
     addRecommendations();
     addSmartBookmarks();
     addSmartHistory();
+    addPcRowScroll();
+    addUaStreaming();
     autoMoveBookmarks(0);
     // TVs have 2–3 GB for everything: Lampa keeps 5 old pages with all their posters in memory.
     // On Android keep 3 unless the user chose a number in «Остальное».
