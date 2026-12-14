@@ -718,7 +718,9 @@
   }
 
   function mediaOf(card) {
-    return card.name && !card.title ? 'tv' : (card.media_type === 'tv' ? 'tv' : 'movie');
+    if (card.media_type === 'tv' || card.method === 'tv' || card.first_air_date || card.number_of_seasons) return 'tv';
+    if (card.media_type === 'movie' || card.release_date) return 'movie';
+    return card.name && !card.title ? 'tv' : 'movie';
   }
 
   function recSeeds() {
@@ -1197,6 +1199,60 @@
     });
   }
 
+  /* ------------------------------------------------------------ smart history */
+
+  // «История» sorts what was watched by itself: the series being watched, the films, the best of it
+  // to rewatch, and the genres watched most. The full list stays in the first row («Недавно смотрели»).
+  function smartHistory() {
+    var list = favList('history').filter(function (c) { return c && c.id; });
+    var out = [];
+    var series = list.filter(function (c) { return mediaOf(c) === 'tv'; });
+    var films = list.filter(function (c) { return mediaOf(c) === 'movie'; });
+    if (series.length) out.push(['neo_h_series', 'Сериалы, которые вы смотрите', series]);
+    if (films.length && series.length) out.push(['neo_h_films', 'Фильмы из истории', films]);
+    var best = list.filter(function (c) { return (c.vote_average || 0) >= 7.5; })
+      .sort(function (a, b) { return b.vote_average - a.vote_average; });
+    if (best.length >= 3) out.push(['neo_h_best', 'Лучшее из просмотренного — пересмотреть', best]);
+    var byGenre = {};
+    list.forEach(function (c) {
+      var names = [];
+      try { names = Lampa.Api.sources.tmdb.getGenresNameFromIds(mediaOf(c), c.genre_ids || []) || []; } catch (e) {}
+      names.slice(0, 2).forEach(function (n) { (byGenre[n] = byGenre[n] || []).push(c); });
+    });
+    Object.keys(byGenre).filter(function (n) { return byGenre[n].length >= 3; })
+      .sort(function (a, b) { return byGenre[b].length - byGenre[a].length; }).slice(0, 3)
+      .forEach(function (n) { out.push(['neo_h_g_' + n, 'Вы часто смотрите: ' + n, byGenre[n]]); });
+    return out;
+  }
+
+  function addSmartHistory() {
+    if (!Lampa.ContentRows || !Lampa.ContentRows.add) return;
+    var names = ['neo_h_series', 'neo_h_films', 'neo_h_best', 'neo_h_genres'];
+    names.forEach(function (name, i) {
+      Lampa.ContentRows.add({
+        name: name,
+        title: ['Сериалы, которые вы смотрите', 'Фильмы из истории', 'Лучшее из просмотренного', 'Частые жанры'][i],
+        index: 1 + i, // below «Недавно смотрели»
+        screen: ['history'],
+        call: function () {
+          var groups = smartHistory();
+          var pick = name === 'neo_h_genres'
+            ? groups.filter(function (g) { return g[0].indexOf('neo_h_g_') === 0; })
+            : groups.filter(function (g) { return g[0] === name; });
+          if (!pick.length) return;
+          return pick.map(function (g) {
+            var cards = g[2].slice(0, 30).map(function (c) {
+              var item = Lampa.Arrays.clone(c);
+              item.params = { emit: { onEnter: function () { openCard(c); } } };
+              return item;
+            });
+            return { title: g[1] + ' · ' + g[2].length, results: cards };
+          });
+        }
+      });
+    });
+  }
+
   /* ------------------------------------------------------------ bookmarks on the device */
 
   // Copies every bookmark folder and the history from the CUB account into the device's own
@@ -1276,6 +1332,7 @@
       ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
       ['neo_recs', 'trigger', null, true, 'Умные рекомендации', 'Ряд «Для вас» на главной: подобрано по истории, лайкам и закладкам, без уже просмотренного'],
       ['neo_smart_bookmarks', 'trigger', null, true, 'Умные папки в избранном', 'Сами собираются: «Скоро выйдет», «Ещё не смотрели», «Лучшее из несмотренного», любимые жанры'],
+      ['neo_smart_history', 'trigger', null, true, 'Умная история', 'История сама делится на ряды: сериалы, фильмы, лучшее и частые жанры'],
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
@@ -1645,6 +1702,7 @@
     addSettings();
     addRecommendations();
     addSmartBookmarks();
+    addSmartHistory();
     autoMoveBookmarks(0);
     // TVs have 2–3 GB for everything: Lampa keeps 5 old pages with all their posters in memory.
     // On Android keep 3 unless the user chose a number in «Остальное».
