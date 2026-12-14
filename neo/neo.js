@@ -668,6 +668,395 @@
     }
   }
 
+  /* ------------------------------------------------------------ smart recommendations */
+
+  // «Для вас» on the main screen: TMDB recommendations for what the user watched and liked
+  // lately. A film suggested by several of them ranks higher, fresher history weighs more,
+  // and anything already watched, bookmarked or thrown out is never suggested.
+  var RECS_KEY = 'neo_recs_v1';
+  var RECS_LIFE = 6 * 3600 * 1000;
+
+  function favList(type) {
+    try { return Lampa.Favorite.get({ type: type }) || []; } catch (e) { return []; }
+  }
+
+  function mediaOf(card) {
+    return card.name && !card.title ? 'tv' : (card.media_type === 'tv' ? 'tv' : 'movie');
+  }
+
+  function recSeeds() {
+    var seeds = [];
+    var seen = {};
+    var put = function (card, weight) {
+      if (!card || !card.id || card.source && card.source !== 'tmdb') return;
+      var key = mediaOf(card) + card.id;
+      if (seen[key]) return;
+      seen[key] = true;
+      seeds.push({ id: card.id, media: mediaOf(card), weight: weight });
+    };
+    favList('like').slice(0, 4).forEach(function (c) { put(c, 3); });
+    favList('history').slice(0, 8).forEach(function (c, i) { put(c, 2.5 - i * 0.2); });
+    favList('book').slice(0, 3).forEach(function (c) { put(c, 1.5); });
+    return seeds.slice(0, 10);
+  }
+
+  function recExcluded() {
+    var out = {};
+    ['history', 'viewed', 'thrown', 'book', 'like', 'wath', 'look', 'scheduled', 'continued'].forEach(function (t) {
+      favList(t).forEach(function (c) { if (c && c.id) out[mediaOf(c) + c.id] = true; });
+    });
+    return out;
+  }
+
+  function buildRecs(seeds, done) {
+    var tmdb = Lampa.Api && Lampa.Api.sources && Lampa.Api.sources.tmdb;
+    if (!tmdb || !tmdb.get || !seeds.length) return done([]);
+    var score = {};
+    var cards = {};
+    var left = seeds.length;
+    var finish = function () {
+      if (--left) return;
+      var ex = recExcluded();
+      var list = Object.keys(score).filter(function (k) { return !ex[k]; }).sort(function (a, b) { return score[b] - score[a]; });
+      done(list.slice(0, 24).map(function (k) { return cards[k]; }));
+    };
+    seeds.forEach(function (seed) {
+      tmdb.get(seed.media + '/' + seed.id + '/recommendations', {}, function (json) {
+        (json && json.results || []).forEach(function (item, pos) {
+          if (!item || !item.id || item.adult) return;
+          if ((item.vote_count || 0) < 30) return;
+          item.media_type = item.media_type || seed.media;
+          var key = mediaOf(item) + item.id;
+          cards[key] = item;
+          score[key] = (score[key] || 0) + seed.weight * (1 - pos / 40) + (item.vote_average || 0) / 20;
+        });
+        finish();
+      }, finish, { life: 60 * 24 * 2 });
+    });
+  }
+
+  function addRecommendations() {
+    if (!Lampa.ContentRows || !Lampa.ContentRows.add) return;
+    Lampa.ContentRows.add({
+      name: 'neo_for_you',
+      title: 'Для вас',
+      index: 2,
+      screen: ['main'],
+      call: function () {
+        if (!on('neo_recs')) return;
+        var seeds = recSeeds();
+        if (!seeds.length) return;
+        var sig = seeds.map(function (s) { return s.media + s.id; }).join(',');
+        return function (call) {
+          var saved = Lampa.Storage.get(RECS_KEY, '{}') || {};
+          var ex = recExcluded();
+          var show = function (results) {
+            results = (results || []).filter(function (c) { return c && !ex[mediaOf(c) + c.id]; });
+            if (results.length < 5) return call();
+            call({ title: 'Для вас', results: results.slice(0, 20), source: 'tmdb' });
+          };
+          if (saved.sig === sig && Date.now() - saved.time < RECS_LIFE && saved.results) return show(saved.results);
+          buildRecs(seeds, function (results) {
+            if (results.length) Lampa.Storage.set(RECS_KEY, { sig: sig, time: Date.now(), results: results });
+            show(results);
+          });
+        };
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------ downloads (offline viewing) */
+
+  // Android only (NeoNative): films and episodes are saved to the device to watch without
+  // internet, during power cuts too. Started from the player («Скачать»), from a torrent file
+  // (long press) or for a whole torrent; listed in «Загрузки» in the menu.
+  var NN = window.NeoNative;
+  var canDownload = !!(NN && NN.dlAdd);
+  var ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
+
+  function gb(bytes) {
+    if (!bytes || bytes < 0) return '0 МБ';
+    return bytes > 1073741824 ? (bytes / 1073741824).toFixed(1).replace('.', ',') + ' ГБ' : Math.round(bytes / 1048576) + ' МБ';
+  }
+
+  function dlItems() {
+    try { return JSON.parse(NN.dlList()) || []; } catch (e) { return []; }
+  }
+
+  function cleanCard(card) {
+    if (!card || !card.id) return {};
+    var out = {};
+    ['id', 'title', 'name', 'original_title', 'original_name', 'poster_path', 'backdrop_path', 'release_date', 'first_air_date', 'vote_average', 'source'].forEach(function (k) {
+      if (card[k] !== undefined) out[k] = card[k];
+    });
+    return out;
+  }
+
+  function startDownload(url, title, subtitle, card) {
+    if (!canDownload) return Lampa.Noty.show('Загрузка доступна в приложении Зоря ТВ для Android');
+    if (!url || !/^https?:/i.test(url)) return Lampa.Noty.show('Это видео нельзя скачать: нет прямой ссылки');
+    if (/\.m3u8(\?|$)|\/hls\/|\.mpd(\?|$)/i.test(url)) return Lampa.Noty.show('Это потоковое видео (HLS), его нельзя сохранить файлом. Выберите другой источник, MP4 или торрент');
+    url = url.replace('&preload', '&play');
+    var id = NN.dlAdd(JSON.stringify({ url: url, title: title || 'Видео', subtitle: subtitle || '', card: cleanCard(card) }));
+    if (!id) return Lampa.Noty.show('Не удалось начать загрузку');
+    Lampa.Noty.show('Ваша Зоря завантажує «' + (title || 'видео') + '». Смотрите в «Загрузках», даже без интернета');
+  }
+
+  function statusText(d) {
+    var have = d.local || d.done || 0;
+    var pct = d.size ? Math.min(100, Math.floor(have * 100 / d.size)) : 0;
+    if (d.status === 'done') return 'Готово · ' + gb(d.size || have);
+    if (d.status === 'paused') return 'Пауза · ' + pct + '% из ' + gb(d.size);
+    if (d.status === 'error') return 'Ошибка: ' + (d.error || 'нет связи') + ' · ' + pct + '%';
+    if (d.status === 'queued') return 'В очереди' + (have ? ' · ' + pct + '%' : '');
+    return 'Загружается · ' + pct + '% из ' + (d.size ? gb(d.size) : '…');
+  }
+
+  function playDownload(d) {
+    var url = NN.dlPlayUrl(d.id);
+    if (!url) return Lampa.Noty.show('Файл не найден');
+    Lampa.Player.play({ url: url, title: d.title + (d.subtitle ? ' · ' + d.subtitle : ''), card: d.card && d.card.id ? d.card : undefined });
+    Lampa.Player.playlist([{ url: url, title: d.title }]);
+  }
+
+  function openDownloads() {
+    var back = Lampa.Controller.enabled().name;
+    var list = dlItems().sort(function (a, b) { return (b.added || 0) - (a.added || 0); });
+    var free = parseInt(NN.dlFree(), 10);
+    var items = list.map(function (d) {
+      return { title: d.title + (d.subtitle ? ' · ' + d.subtitle : ''), subtitle: statusText(d), d: d };
+    });
+    if (!items.length) items.push({ title: 'Пока ничего не скачано', subtitle: 'В плеере нажмите ⤓ «Скачать» или долгим нажатием на файл торрента — «Скачать»', empty: true });
+    Lampa.Select.show({
+      title: 'Загрузки' + (free > 0 ? ' · свободно ' + gb(free) : ''),
+      items: items,
+      onBack: function () { Lampa.Controller.toggle(back); },
+      onSelect: function (a) {
+        if (a.empty) return Lampa.Controller.toggle(back);
+        downloadActions(a.d, back);
+      }
+    });
+  }
+
+  function downloadActions(d, back) {
+    var acts = [];
+    var have = d.local || 0;
+    if (d.status === 'done' || have > 20 * 1048576) acts.push({ title: d.status === 'done' ? 'Смотреть' : 'Смотреть скачанную часть', play: true });
+    if (d.status === 'done') acts.push({ title: 'Открыть в другом плеере', ext: true });
+    if (d.status === 'running' || d.status === 'queued') acts.push({ title: 'Пауза', pause: true });
+    if (d.status === 'paused' || d.status === 'error') acts.push({ title: 'Продолжить загрузку', resume: true });
+    acts.push({ title: 'Удалить с устройства', remove: true });
+    Lampa.Select.show({
+      title: d.title,
+      items: acts,
+      onBack: openDownloads,
+      onSelect: function (a) {
+        if (a.play) { Lampa.Controller.toggle(back); return playDownload(d); }
+        if (a.ext) { NN.dlOpen(d.id); return Lampa.Controller.toggle(back); }
+        if (a.pause) NN.dlPause(d.id);
+        if (a.resume) NN.dlResume(d.id);
+        if (a.remove) NN.dlRemove(d.id);
+        setTimeout(openDownloads, 200);
+      }
+    });
+  }
+
+  function addDownloadsMenu() {
+    if (!canDownload || document.querySelector('.menu__item[data-action="neo_downloads"]')) return;
+    var list = document.querySelector('.menu .menu__list');
+    if (!list) return;
+    var item = $('<li class="menu__item selector" data-action="neo_downloads"><div class="menu__ico">' + ICON_DL +
+      '</div><div class="menu__text">Загрузки</div></li>');
+    item.on('hover:enter', openDownloads);
+    var after = list.querySelector('.menu__item[data-action="history"]') || list.querySelector('.menu__item[data-action="favorite"]');
+    if (after) $(after).after(item); else $(list).append(item);
+  }
+
+  var playing = null;
+
+  function watchPlayerForDownloads() {
+    if (!canDownload || !Lampa.Player || !Lampa.Player.listener) return;
+    Lampa.Player.listener.follow('start', function (data) {
+      playing = data || null;
+      if (playing && !playing.card) {
+        try { var act = Lampa.Activity.active(); if (act && act.card) playing.card = act.card; if (act && act.movie) playing.card = act.movie; } catch (e) {}
+      }
+      setTimeout(addPlayerButton, 0);
+    });
+    Lampa.Player.listener.follow('destroy', function () { playing = null; });
+  }
+
+  function addPlayerButton() {
+    var box = document.querySelector('.player-panel__right.player-panel__tv-visible .player-panel__settings');
+    if (!box || document.querySelector('.player-panel__neo-dl')) return;
+    var btn = $('<div class="player-panel__neo-dl button selector">' + ICON_DL + '<div class="tooltip">Скачать</div></div>');
+    btn.on('hover:enter', function () {
+      if (!playing || /^http:\/\/127\.0\.0\.1:/.test(playing.url || '')) return Lampa.Noty.show('Это видео уже на устройстве');
+      var card = playing.card || {};
+      startDownload(playing.url, card.title || card.name || playing.title, card.id ? playing.title : '', card);
+    });
+    $(box).before(btn);
+  }
+
+  function watchTorrentsForDownloads() {
+    Lampa.Listener.follow('torrent_file', function (e) {
+      if (e.type !== 'onlong' || !e.menu || !canDownload) return;
+      var movie = e.params && e.params.movie || {};
+      var name = movie.title || movie.name || '';
+      e.menu.push({
+        title: 'Скачать для просмотра без интернета',
+        onSelect: function () {
+          startDownload(e.element.url, name || e.element.title, name ? e.element.title : '', movie);
+          Lampa.Controller.toggle('content');
+        }
+      });
+      if (e.items && e.items.length > 1) e.menu.push({
+        title: 'Скачать все файлы (' + e.items.length + ')',
+        onSelect: function () {
+          e.items.forEach(function (el) {
+            if (el && el.url) startDownload(el.url, name || el.title, name ? el.title : '', movie);
+          });
+          Lampa.Noty.show('Добавлено в загрузки: ' + e.items.length);
+          Lampa.Controller.toggle('content');
+        }
+      });
+    });
+    // torrent list: what matters at a glance — Ukrainian audio, 4K, HDR, too few seeders
+    Lampa.Listener.follow('torrent', function (e) {
+      if (e.type !== 'render' || !e.item || !e.element) return;
+      var t = (e.element.Title || e.element.title || '').toString();
+      var tags = [];
+      if (/(\bukr\b|\bua\b|укр|україн|украин)/i.test(t)) tags.push(['ua', 'UA озвучка']);
+      if (/(2160p|\b4k\b|uhd)/i.test(t)) tags.push(['k4', '4K']);
+      if (/(dolby ?vision|\bdv\b|\bhdr10?\+?\b|\bhdr\b)/i.test(t)) tags.push(['hdr', 'HDR']);
+      var seeds = parseInt(e.element.Seeders || e.element.seeders || 0, 10);
+      if (seeds > 0 && seeds < 3) tags.push(['slow', 'Мало сидов']);
+      if (!tags.length) return;
+      var box = $('<div class="neo-tbadges"></div>');
+      tags.forEach(function (x) { box.append('<span class="neo-tbadge neo-tbadge--' + x[0] + '">' + x[1] + '</span>'); });
+      var title = $(e.item).find('.torrent-item__title');
+      if (title.length) title.after(box); else $(e.item).prepend(box);
+    });
+  }
+
+  function A_addUpdateButton() {
+    Lampa.SettingsApi.addParam({
+      component: 'neo',
+      param: { name: 'neo_update_now', type: 'button' },
+      field: { name: 'Проверить обновления', description: 'Версия: ' + (function () { try { return JSON.parse(NN.appVersion()).name; } catch (e) { return '?'; } })() },
+      onChange: function () { checkUpdate(true); }
+    });
+  }
+
+  /* ------------------------------------------------------------ app icon (Android) */
+
+  var ICON_CHOICES = { zorya: 'Зоря (звичайна)', dawn: 'Світанок', ocean: 'Море', ukraine: 'Україна', black: 'Чорна' };
+
+  /* ------------------------------------------------------------ updates (APK) */
+
+  // A new version is announced in update.json on Зоря's site; the APK comes from the site's
+  // GitHub releases. Android checks the signature and asks the user to install it.
+  var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/update.json';
+
+  function checkUpdate(manual) {
+    if (!NN || !NN.appVersion) {
+      if (manual) Lampa.Noty.show('Обновление через приложение доступно только в Зоря ТВ для Android');
+      return;
+    }
+    var mine = {};
+    try { mine = JSON.parse(NN.appVersion()); } catch (e) {}
+    var last = Lampa.Storage.get('neo_update_checked', 0);
+    if (!manual && Date.now() - last < 6 * 3600 * 1000) return;
+    Lampa.Storage.set('neo_update_checked', Date.now());
+    var x = new XMLHttpRequest();
+    x.open('GET', UPDATE_URL + '?t=' + Date.now());
+    x.timeout = 15000;
+    x.onload = function () {
+      var u = null;
+      try { u = JSON.parse(x.responseText); } catch (e) {}
+      if (!u || !u.code || !u.apk || x.status !== 200) {
+        if (manual) Lampa.Noty.show('У вас последняя версия Зоря ТВ' + (mine.name ? ' (' + mine.name + ')' : ''));
+        return;
+      }
+      if (u.code <= (mine.code || 0)) {
+        if (manual) Lampa.Noty.show('У вас последняя версия Зоря ТВ (' + (mine.name || u.name) + ')');
+        return;
+      }
+      if (!manual && Lampa.Storage.get('neo_update_skip', 0) == u.code) return;
+      offerUpdate(u, mine);
+    };
+    x.onerror = x.ontimeout = function () { if (manual) Lampa.Noty.show('Нет связи с сервером обновлений'); };
+    x.send();
+  }
+
+  function offerUpdate(u, mine) {
+    var back = Lampa.Controller.enabled().name;
+    Lampa.Select.show({
+      title: 'Вийшла нова Зоря ТВ ' + (u.name || ''),
+      items: [
+        { title: 'Оновити зараз', subtitle: (u.notes || 'Нові функції та виправлення') + (mine.name ? ' · у вас ' + mine.name : ''), go: true },
+        { title: 'Нагадати пізніше' },
+        { title: 'Пропустити цю версію', skip: true }
+      ],
+      onBack: function () { Lampa.Controller.toggle(back); },
+      onSelect: function (a) {
+        Lampa.Controller.toggle(back);
+        if (a.skip) Lampa.Storage.set('neo_update_skip', u.code);
+        if (!a.go) return;
+        var r = NN.updateInstall(u.apk);
+        if (r === 'refused') return Lampa.Noty.show('Это обновление нельзя установить');
+        Lampa.Noty.show('Ваша Зоря оновлюється… Завантажуємо нову версію');
+        var shown = 0;
+        var poll = setInterval(function () {
+          var st = (NN.updateState() || '').split(':');
+          if (st[0] === 'downloading') {
+            if (+st[1] >= shown + 25) { shown = +st[1]; Lampa.Noty.show('Ваша Зоря оновлюється… ' + st[1] + '%'); }
+            return;
+          }
+          clearInterval(poll);
+          if (st[0] === 'need_permission') Lampa.Noty.show('Дозвольте Зорі встановлювати оновлення і поверніться назад');
+          else if (st[0] === 'installing' || st[0] === 'ready') Lampa.Noty.show('Майже готово: натисніть «Встановити» / «Обновить»');
+          else if (st[0] === 'bad_signature') Lampa.Noty.show('Оновлення відхилено: файл підписано не Зорею');
+          else Lampa.Noty.show('Не вдалося завантажити оновлення. Спробуйте пізніше');
+        }, 1000);
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------ bookmarks on the device */
+
+  // Copies every bookmark folder and the history from the CUB account into the device's own
+  // bookmarks (Lampa's local «favorite»), keeping what is already there; nothing is deleted in CUB.
+  function moveBookmarksHere() {
+    var moved = 0;
+    try {
+      var local = Lampa.Storage.get('favorite', '{}') || {};
+      if (!local.card) local.card = [];
+      var cats = ['like', 'wath', 'book', 'history', 'look', 'viewed', 'scheduled', 'continued', 'thrown'];
+      var B = Lampa.Account && Lampa.Account.Bookmarks;
+      var known = {};
+      local.card.forEach(function (c) { if (c && c.id) known[c.id] = true; });
+      cats.forEach(function (type) {
+        if (!local[type]) local[type] = [];
+        var list = (B && Lampa.Account.Permit && Lampa.Account.Permit.access && B.get) ? (B.get({ type: type }) || []) : [];
+        list.forEach(function (card) {
+          if (!card || !card.id) return;
+          if (local[type].indexOf(card.id) < 0) { local[type].push(card.id); moved++; }
+          if (!known[card.id]) {
+            known[card.id] = true;
+            var copy = Lampa.Utils && Lampa.Utils.clearCard ? Lampa.Utils.clearCard(Lampa.Arrays.clone(card)) : JSON.parse(JSON.stringify(card));
+            local.card.push(copy);
+          }
+        });
+      });
+      Lampa.Storage.set('favorite', local);
+      if (Lampa.Favorite.read) Lampa.Favorite.read();
+    } catch (e) {
+      console.error('Зоря ТВ', 'bookmarks', e);
+    }
+    Lampa.Noty.show(moved ? 'Перенесено в память устройства: ' + moved : 'Закладки хранятся на этом устройстве');
+  }
+
   /* ------------------------------------------------------------ settings */
 
   function addSettings() {
@@ -693,9 +1082,17 @@
       ['neo_glass', 'trigger', null, true, 'Стеклянные панели', 'Размытие под меню, настройками и окнами'],
       ['neo_end_time', 'trigger', null, true, 'Время окончания фильма', 'В карточке: «Закончится в 23:40», если начать сейчас'],
       ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
+      ['neo_recs', 'trigger', null, true, 'Умные рекомендации', 'Ряд «Для вас» на главной: подобрано по истории, лайкам и закладкам, без уже просмотренного'],
+      ['neo_auto_update', 'trigger', null, true, 'Автообновление', 'Сообщать о новой версии Зоря ТВ и обновлять приложение в пару нажатий'],
+      ['neo_local_bookmarks', 'trigger', null, false, 'Закладки на устройстве',
+        'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
+
+    if (NN && NN.iconGet) Lampa.Storage.set('neo_app_icon', NN.iconGet() || 'zorya');
+    if (NN && NN.iconSet) params.push(['neo_app_icon', 'select', ICON_CHOICES, (NN.iconGet && NN.iconGet()) || 'zorya', 'Иконка приложения',
+      'Как Зоря выглядит на главном экране телевизора или телефона']);
 
     params.forEach(function (p) {
       var param = { name: p[0], type: p[1], default: p[3] };
@@ -705,7 +1102,11 @@
         param: param,
         field: { name: p[4], description: p[5] },
         onChange: function () {
-          if (p[0] === 'neo_sleep') armSleep();
+          if (p[0] === 'neo_app_icon') {
+            if (NN.iconSet(field('neo_app_icon'))) Lampa.Noty.show('Иконка изменена. Лаунчер обновит её через несколько секунд');
+          }
+          else if (p[0] === 'neo_local_bookmarks') { if (on('neo_local_bookmarks')) moveBookmarksHere(); else Lampa.Favorite.read && Lampa.Favorite.read(); }
+          else if (p[0] === 'neo_sleep') armSleep();
           else if (p[0] === 'neo_random') addMenuItem();
           else if (p[0] === 'neo_turbo') { applyTurbo(); applyLook(); }
           else applyLook();
@@ -1012,9 +1413,26 @@
     }
   }
 
+  // «Стартовая страница» offers only sections that exist: a menu section the user removed (Персоны,
+  // Релизы…) is not offered; Фильмы, Сериалы, Аниме and Мультфильмы open without the menu too.
+  function pruneStartPages() {
+    try {
+      var vals = Lampa.Params && Lampa.Params.values && Lampa.Params.values.start_page;
+      if (!vals) return;
+      var direct = { movie: 1, tv: 1, cartoon: 1, anime: 1 };
+      Object.keys(vals).forEach(function (key) {
+        var m = /^menu@(.+)$/.exec(key);
+        if (!m || direct[m[1]]) return;
+        if (!document.querySelector('.menu .selector[data-action="' + m[1] + '"]')) delete vals[key];
+      });
+      if (!vals[Lampa.Storage.get('start_page', 'main')]) Lampa.Storage.set('start_page', 'main');
+    } catch (e) {}
+  }
+
   function watchSettings() {
     if (!Lampa.Settings || !Lampa.Settings.listener) return;
     Lampa.Settings.listener.follow('open', function (e) {
+      pruneStartPages();
       if (e && e.name !== 'main') return;
       var body = (e && e.body && e.body[0]) || document.querySelector('.settings__body');
       if (body) decorateSettings(body);
@@ -1029,6 +1447,12 @@
     hookImages();
     hookExitDialog();
     addSettings();
+    addRecommendations();
+    if (NN && NN.appVersion) A_addUpdateButton();
+    addDownloadsMenu();
+    watchPlayerForDownloads();
+    watchTorrentsForDownloads();
+    setTimeout(function () { if (on('neo_auto_update')) checkUpdate(false); }, 20000);
     applyTurbo();
     applyLook();
     watchCards();

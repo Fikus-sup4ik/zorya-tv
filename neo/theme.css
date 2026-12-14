@@ -597,3 +597,13 @@ body:not(.light--version) .extensions__item--store[data-neo-store="installed"] .
 
 /* Зоря ТВ: the first screen rebuilt after plugins: no spinner over it */
 body.neo-rebuild .activity__loader { display: none !important; }
+
+/* Зоря ТВ: torrent list badges */
+.neo-tbadges{display:flex;flex-wrap:wrap;gap:.4em;margin:.35em 0 .2em}
+.neo-tbadge{font-size:.8em;font-weight:600;line-height:1;padding:.3em .55em;border-radius:.4em;background:rgba(255,255,255,.12);color:#fff}
+.neo-tbadge--ua{background:linear-gradient(180deg,#0057b7 50%,#ffd500 50%);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.neo-tbadge--k4{background:#7b5cff}
+.neo-tbadge--hdr{background:#d4a017;color:#141414}
+.neo-tbadge--slow{background:rgba(255,80,80,.25);color:#ffb3b3}
+/* player: download button */
+.player-panel__neo-dl svg{width:1.6em;height:1.6em}
