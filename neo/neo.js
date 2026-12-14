@@ -432,6 +432,8 @@
       head.insertBefore(badge, head.firstChild);
     }
 
+    addCardDownloadButton(body, movie);
+
     var rate = body.querySelector('.rate--tmdb > div');
     if (rate && on('neo_rating_colors')) rateClass(rate.parentNode, parseFloat(rate.textContent));
 
@@ -943,6 +945,12 @@
       if (/(\bukr\b|\bua\b|укр|україн|украин)/i.test(t)) tags.push(['ua', 'UA озвучка']);
       if (/(2160p|\b4k\b|uhd)/i.test(t)) tags.push(['k4', '4K']);
       if (/(dolby ?vision|\bdv\b|\bhdr10?\+?\b|\bhdr\b)/i.test(t)) tags.push(['hdr', 'HDR']);
+      if (dlArmed() && NN) {
+        var size = parseFloat(e.element.Size || e.element.size || 0);
+        var free = parseInt(NN.dlFree(), 10);
+        if (size > 0 && free > 0 && size > free - 200 * 1048576) tags.push(['slow', 'Не поместится: ' + gb(size)]);
+        else if (size > 0 && size <= 6 * 1073741824 && /1080p/i.test(t)) tags.push(['fit', 'Компактный: ' + gb(size)]);
+      }
       var seeds = parseInt(e.element.Seeders || e.element.seeders || 0, 10);
       if (seeds > 0 && seeds < 3) tags.push(['slow', 'Мало сидов']);
       if (!tags.length) return;
@@ -960,6 +968,62 @@
       field: { name: 'Проверить обновления', description: 'Версия: ' + (function () { try { return JSON.parse(NN.appVersion()).name; } catch (e) { return '?'; } })() },
       onChange: function () { checkUpdate(true); }
     });
+  }
+
+  /* ------------------------------------------------------------ «Скачать» in the film card */
+
+  // The card's «Скачать» opens the same choice of sources as «Смотреть»; whatever the user then
+  // starts (a torrent file, an online source) is saved to the device instead of being played.
+  var dlMode = null; // { card, until }
+
+  function dlArmed() {
+    if (dlMode && Date.now() > dlMode.until) dlMode = null;
+    return dlMode;
+  }
+
+  function pickCompact(data) {
+    // a quality list from an online source: 1080p (or the best below it) instead of 4K
+    var q = data && data.quality;
+    if (!q || typeof q !== 'object') return data.url;
+    var keys = Object.keys(q).filter(function (k) { return typeof q[k] === 'string' && q[k]; });
+    var num = function (k) { return parseInt(k, 10) || 0; };
+    var under = keys.filter(function (k) { return num(k) && num(k) <= 1080; }).sort(function (a, b) { return num(b) - num(a); });
+    return under.length ? q[under[0]] : data.url;
+  }
+
+  function hookPlayerForDownloads() {
+    var P = Lampa.Player;
+    if (!P || P.__neoDl) return;
+    P.__neoDl = true;
+    var play = P.play;
+    P.play = function (data) {
+      var m = dlArmed();
+      if (m && data && data.url) {
+        dlMode = null;
+        var card = m.card || {};
+        var name = card.title || card.name || data.title;
+        startDownload(pickCompact(data), name, name !== data.title ? (data.title || '') : '', card);
+        try { Lampa.Controller.toggle('content'); } catch (e) {}
+        return;
+      }
+      return play.apply(this, arguments);
+    };
+  }
+
+  function addCardDownloadButton(body, movie) {
+    if (!refreshNN() || !body || body.querySelector('.button--neo-dl')) return;
+    var row = body.querySelector('.full-start-new__buttons');
+    var play = body.querySelector('.button--play');
+    if (!row || !play) return;
+    var btn = $('<div class="full-start__button selector button--neo-dl">' + ICON_DL + '<span>Скачать</span></div>');
+    btn.on('hover:enter', function () {
+      hookPlayerForDownloads();
+      dlMode = { card: movie, until: Date.now() + 15 * 60 * 1000 };
+      var free = parseInt(NN.dlFree(), 10);
+      Lampa.Noty.show('Выберите источник и файл — Зоря скачает его, а не включит. Свободно ' + gb(free) + ': берите 1080p на 2–6 ГБ, а не 4K');
+      $(play).trigger('hover:enter');
+    });
+    $(play).after(btn);
   }
 
   /* ------------------------------------------------------------ app icon (Android) */
@@ -1037,6 +1101,85 @@
     });
   }
 
+  /* ------------------------------------------------------------ smart bookmark folders */
+
+  // At the top of «Избранное» Зоря sorts the bookmarks by itself: what comes out soon, what came
+  // out lately, what is saved but not watched yet, the best rated, and the favourite genres.
+  function smartFolders() {
+    var seen = {};
+    var watched = {};
+    ['history', 'viewed', 'thrown'].forEach(function (t) {
+      favList(t).forEach(function (c) { if (c && c.id) watched[mediaOf(c) + c.id] = true; });
+    });
+    var pool = [];
+    ['book', 'like', 'wath', 'scheduled', 'look', 'continued'].forEach(function (t) {
+      favList(t).forEach(function (c) {
+        if (!c || !c.id) return;
+        var k = mediaOf(c) + c.id;
+        if (seen[k]) return;
+        seen[k] = true;
+        pool.push(c);
+      });
+    });
+    var now = Date.now();
+    var day = 86400000;
+    var date = function (c) { var d = Date.parse(c.release_date || c.first_air_date || ''); return isNaN(d) ? 0 : d; };
+    var unwatched = pool.filter(function (c) { return !watched[mediaOf(c) + c.id] && date(c) && date(c) <= now; });
+    var out = [];
+    var soon = pool.filter(function (c) { return date(c) > now; }).sort(function (a, b) { return date(a) - date(b); });
+    if (soon.length) out.push(['neo_bm_soon', 'Скоро выйдет', soon]);
+    var fresh = pool.filter(function (c) { var d = date(c); return d && d <= now && now - d < 60 * day; }).sort(function (a, b) { return date(b) - date(a); });
+    if (fresh.length) out.push(['neo_bm_fresh', 'Уже вышло: новинки из закладок', fresh]);
+    if (unwatched.length) out.push(['neo_bm_unwatched', 'Ещё не смотрели', unwatched]);
+    var best = unwatched.filter(function (c) { return (c.vote_average || 0) >= 7.5; }).sort(function (a, b) { return b.vote_average - a.vote_average; });
+    if (best.length >= 3) out.push(['neo_bm_best', 'Лучшее из несмотренного', best]);
+    // favourite genres among what is not watched yet
+    var byGenre = {};
+    unwatched.forEach(function (c) {
+      var names = [];
+      try { names = Lampa.Api.sources.tmdb.getGenresNameFromIds(mediaOf(c), c.genre_ids || []) || []; } catch (e) {}
+      names.slice(0, 2).forEach(function (n) { (byGenre[n] = byGenre[n] || []).push(c); });
+    });
+    Object.keys(byGenre).filter(function (n) { return byGenre[n].length >= 3; })
+      .sort(function (a, b) { return byGenre[b].length - byGenre[a].length; }).slice(0, 3)
+      .forEach(function (n) { out.push(['neo_bm_g_' + n, n + ' в закладках', byGenre[n]]); });
+    return out;
+  }
+
+  function openCard(card) {
+    if (Lampa.Router && Lampa.Router.call) return Lampa.Router.call('full', card);
+    Lampa.Activity.push({ url: card.url || '', component: 'full', id: card.id, method: mediaOf(card), card: card, source: card.source || 'tmdb' });
+  }
+
+  function addSmartBookmarks() {
+    if (!Lampa.ContentRows || !Lampa.ContentRows.add) return;
+    var names = ['neo_bm_soon', 'neo_bm_fresh', 'neo_bm_unwatched', 'neo_bm_best', 'neo_bm_genres'];
+    names.forEach(function (name, i) {
+      Lampa.ContentRows.add({
+        name: name,
+        title: ['Скоро выйдет', 'Новинки из закладок', 'Ещё не смотрели', 'Лучшее из несмотренного', 'Любимые жанры'][i],
+        index: 1 + i, // below the row of folders
+        screen: ['bookmarks'],
+        call: function () {
+          if (!on('neo_smart_bookmarks')) return;
+          var folders = smartFolders();
+          var pick = name === 'neo_bm_genres'
+            ? folders.filter(function (f) { return f[0].indexOf('neo_bm_g_') === 0; })
+            : folders.filter(function (f) { return f[0] === name; });
+          if (!pick.length) return;
+          return pick.map(function (f) {
+            var cards = f[2].slice(0, 30).map(function (c) {
+              var item = Lampa.Arrays.clone(c);
+              item.params = { emit: { onEnter: function () { openCard(c); } } };
+              return item;
+            });
+            return { title: f[1] + ' · ' + f[2].length, results: cards };
+          });
+        }
+      });
+    });
+  }
+
   /* ------------------------------------------------------------ bookmarks on the device */
 
   // Copies every bookmark folder and the history from the CUB account into the device's own
@@ -1098,6 +1241,7 @@
       ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
       ['neo_recs', 'trigger', null, true, 'Умные рекомендации', 'Ряд «Для вас» на главной: подобрано по истории, лайкам и закладкам, без уже просмотренного'],
       ['neo_auto_update', 'trigger', null, true, 'Автообновление', 'Сообщать о новой версии Зоря ТВ и обновлять приложение в пару нажатий'],
+      ['neo_smart_bookmarks', 'trigger', null, true, 'Умные папки в избранном', 'Сами собираются: «Скоро выйдет», «Ещё не смотрели», «Лучшее из несмотренного», любимые жанры'],
       ['neo_local_bookmarks', 'trigger', null, false, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
@@ -1463,6 +1607,7 @@
     hookExitDialog();
     addSettings();
     addRecommendations();
+    addSmartBookmarks();
     if (NN && NN.appVersion) A_addUpdateButton();
     watchPlayerForDownloads();
     watchTorrentsForDownloads();
