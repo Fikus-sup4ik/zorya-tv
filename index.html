@@ -60,6 +60,33 @@
 </head>
 <body style="background: #080B12;">
     <script>
+        // Перенесення акаунта CUB зі старої адреси Lampa (плагін lampa-zorya-redirect).
+        // Дані приходять після # (на сервер не надсилаються); записуємо їх і одразу прибираємо з адреси.
+        (function () {
+            try {
+                var m = String(location.hash || '').match(/[#&]zorya_move=([^&]+)/);
+                if (!m) return;
+                try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+
+                var b = decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/');
+                while (b.length % 4) b += '=';
+                var d = JSON.parse(decodeURIComponent(escape(atob(b))));
+                if (!d || !d.a) return;
+
+                var acc = JSON.parse(d.a);
+                if (!acc || !acc.token) return;
+
+                var cur = null;
+                try { cur = JSON.parse(localStorage.getItem('account') || '{}'); } catch (e) {}
+                if (cur && cur.token) return; // тут уже є свій вхід — не перезаписуємо
+
+                localStorage.setItem('account', d.a);
+                if (d.e) localStorage.setItem('account_email', d.e);
+                if (d.u) localStorage.setItem('account_user', d.u);
+                localStorage.setItem('account_use', 'true');
+            } catch (e) {}
+        })();
+
         window.youtube_lazy_load = true
         // Web version only (the apps carry their files inside): keep the site on the device,
         // so the next start does not wait for GitHub.
