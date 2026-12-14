@@ -1606,6 +1606,9 @@
     addRecommendations();
     addSmartBookmarks();
     autoMoveBookmarks(0);
+    // TVs have 2–3 GB for everything: Lampa keeps 5 old pages with all their posters in memory.
+    // On Android keep 3 unless the user chose a number in «Остальное».
+    if (refreshNN() && localStorage.getItem('pages_save_total') === null) Lampa.Storage.set('pages_save_total', '3');
     addLongPressDownload();
     watchPlayerForDownloads();
     watchTorrentsForDownloads();
