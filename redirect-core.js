@@ -32,8 +32,28 @@
         return url;
     }
 
+    var PERM = 'zorya_new_permanent';     // 'true' — завжди відкривати нову адресу
+    var SENT = 'zorya_new_account_sent';  // акаунт уже передано — більше не передаємо
+
+    function lsSet(name, value) {
+        try { window.localStorage.setItem(name, value); } catch (e) {}
+    }
+
     function getUrl() {
-        return normalize(Lampa.Storage.get(URL_PARAM, DEFAULT_URL));
+        var v = null;
+        try { v = window.localStorage.getItem(URL_PARAM); } catch (e) {}
+        return normalize(v || DEFAULT_URL);
+    }
+
+    function isPermanent() {
+        return lsGet(PERM) === 'true';
+    }
+
+    function setPermanent(on) {
+        try {
+            if (window.Lampa && Lampa.Storage) Lampa.Storage.set(PERM, on ? true : false);
+            else lsSet(PERM, on ? 'true' : 'false');
+        } catch (e) { lsSet(PERM, on ? 'true' : 'false'); }
     }
 
     // ---------- Акаунт CUB -> #zorya_move=... ----------
@@ -70,7 +90,10 @@
 
     function apply() {
         var url = getUrl();
-        var full = withAccount(url);
+        var full = lsGet(SENT) === 'true' ? url : withAccount(url);
+
+        setPermanent(true);
+        if (full !== url) lsSet(SENT, 'true');
 
         noty('Встановлюємо: ' + url);
 
@@ -134,11 +157,83 @@
                 item.on('hover:enter', apply);
             }
         });
+
+        Lampa.SettingsApi.addParam({
+            component: COMPONENT,
+            param: {
+                name: PERM,
+                type: 'trigger',
+                'default': false
+            },
+            field: {
+                name: 'Завжди відкривати нову адресу',
+                description: 'Вмикається кнопкою вище. Щоб скасувати під час запуску — натисніть «Назад» або «Вниз»'
+            }
+        });
     }
 
     function start() {
         try { addSettings(); } catch (e) { console.log('zorya-new-address', e); }
     }
+
+    // ---------- Автоперехід при кожному запуску (після натискання кнопки) ----------
+    var host = '';
+    try { host = String(window.location.hostname || '').toLowerCase(); } catch (e) {}
+
+    function sameAsTarget() {
+        var t = getUrl().replace(/^https?:\/\//i, '').split('/')[0].toLowerCase();
+        return t === host;
+    }
+
+    function autoRedirect() {
+        if (!isPermanent() || sameAsTarget()) return;
+
+        // Lampa для ПК: адреса вже збережена в самій програмі — просто перевіряємо, що вона нова
+        var api = window.electronAPI;
+        if (api && api.store && api.store.set) {
+            try { api.store.set('lampaUrl', getUrl()); } catch (e) {}
+            return;
+        }
+
+        var cancelled = false;
+        var box = null;
+        var BACK = { 8: 1, 27: 1, 40: 1, 461: 1, 10009: 1, 29461: 1 }; // Backspace, Esc, Вниз, LG/Samsung «Назад»
+
+        function onKey(e) {
+            var code = e.keyCode || e.which;
+            if (!BACK[code]) return;
+            cancelled = true;
+            setPermanent(false);
+            document.removeEventListener('keydown', onKey, true);
+            if (box && box.parentNode) box.parentNode.removeChild(box);
+            if (e.preventDefault) e.preventDefault();
+            noty('Автоперехід вимкнено. Увімкнути: Налаштування → Нова адреса Lampa');
+        }
+        document.addEventListener('keydown', onKey, true);
+
+        function show() {
+            if (!document.body || cancelled) return;
+            box = document.createElement('div');
+            box.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:2147483647;' +
+                'background:#0d0d12;color:#fff;font-family:Arial,Helvetica,sans-serif;text-align:center;' +
+                'padding-top:38vh;box-sizing:border-box;font-size:2em';
+            box.innerHTML = 'Відкриваємо нову адресу Lampa…' +
+                '<div style="font-size:0.55em;opacity:0.6;margin-top:1em">«Назад» або «Вниз» — залишитись тут</div>';
+            document.body.appendChild(box);
+        }
+        if (document.body) show();
+        else document.addEventListener('DOMContentLoaded', show, false);
+
+        setTimeout(function () {
+            if (cancelled) return;
+            var url = getUrl();
+            try { window.location.href = url; } catch (e) {
+                try { window.location.replace(url); } catch (e2) {}
+            }
+        }, 800);
+    }
+
+    try { autoRedirect(); } catch (e) {}
 
     if (window.appready) start();
     else {
