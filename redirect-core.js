@@ -45,15 +45,21 @@
         return normalize(v || DEFAULT_URL);
     }
 
+    // Журнал для діагностики: що плагін зробив під час останнього запуску
+    function log(text) {
+        var d = new Date();
+        var t = d.getDate() + '.' + (d.getMonth() + 1) + ' ' + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+        lsSet('zorya_new_log', t + ' — ' + text);
+    }
+
     function isPermanent() {
         return lsGet(PERM) === 'true';
     }
 
     function setPermanent(on) {
-        try {
-            if (window.Lampa && Lampa.Storage) Lampa.Storage.set(PERM, on ? true : false);
-            else lsSet(PERM, on ? 'true' : 'false');
-        } catch (e) { lsSet(PERM, on ? 'true' : 'false'); }
+        lsSet(PERM, on ? 'true' : 'false');
+        try { if (window.Lampa && Lampa.Storage) Lampa.Storage.set(PERM, on ? true : false); } catch (e) {}
+        lsSet(PERM, on ? 'true' : 'false');
     }
 
     // ---------- Акаунт CUB -> #zorya_move=... ----------
@@ -108,16 +114,20 @@
             } catch (e) {}
         }
 
-        // Телевізори, Android, браузер
-        try {
-            window.location.href = full;
-        } catch (e) {
-            try { window.location.replace(full); } catch (e2) {}
-        }
+        log('натиснуто «Встановити», автоперехід увімкнено');
+
+        // Телевізори, Android, браузер. Пауза — щоб ТВ встиг зберегти налаштування
+        setTimeout(function () {
+            try {
+                window.location.href = full;
+            } catch (e) {
+                try { window.location.replace(full); } catch (e2) {}
+            }
+        }, 600);
 
         setTimeout(function () {
             noty('Не вдалося перейти автоматично. Відкрийте вручну: ' + url);
-        }, 5000);
+        }, 6000);
     }
 
     // ---------- Налаштування ----------
@@ -161,6 +171,19 @@
         Lampa.SettingsApi.addParam({
             component: COMPONENT,
             param: {
+                name: 'zorya_new_status',
+                type: 'static'
+            },
+            field: {
+                name: 'Стан',
+                description: 'Автоперехід: ' + (isPermanent() ? 'увімкнено' : 'вимкнено') +
+                    '. Останній запуск: ' + (lsGet('zorya_new_log') || 'ще не було')
+            }
+        });
+
+        Lampa.SettingsApi.addParam({
+            component: COMPONENT,
+            param: {
                 name: PERM,
                 type: 'trigger',
                 'default': false
@@ -174,6 +197,8 @@
 
     function start() {
         try { addSettings(); } catch (e) { console.log('zorya-new-address', e); }
+        // друга спроба після запуску Lampa
+        try { autoRedirect('після запуску Lampa'); } catch (e) {}
     }
 
     // ---------- Автоперехід при кожному запуску (після натискання кнопки) ----------
@@ -185,8 +210,17 @@
         return t === host;
     }
 
-    function autoRedirect() {
-        if (!isPermanent() || sameAsTarget()) return;
+    var redirectStarted = false;
+
+    function autoRedirect(when) {
+        if (redirectStarted) return;
+        if (sameAsTarget()) return;
+        if (!isPermanent()) {
+            log('плагін запущено (' + when + '), автоперехід вимкнено');
+            return;
+        }
+        redirectStarted = true;
+        log('плагін запущено (' + when + '), відкриваю нову адресу');
 
         // Lampa для ПК: адреса вже збережена в самій програмі — просто перевіряємо, що вона нова
         var api = window.electronAPI;
@@ -204,6 +238,7 @@
             if (!BACK[code]) return;
             cancelled = true;
             setPermanent(false);
+            log('автоперехід скасовано кнопкою');
             document.removeEventListener('keydown', onKey, true);
             if (box && box.parentNode) box.parentNode.removeChild(box);
             if (e.preventDefault) e.preventDefault();
@@ -233,7 +268,7 @@
         }, 800);
     }
 
-    try { autoRedirect(); } catch (e) {}
+    try { autoRedirect('під час завантаження'); } catch (e) {}
 
     if (window.appready) start();
     else {
