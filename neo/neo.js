@@ -770,8 +770,15 @@
   // Android only (NeoNative): films and episodes are saved to the device to watch without
   // internet, during power cuts too. Started from the player («Скачать»), from a torrent file
   // (long press) or for a whole torrent; listed in «Загрузки» in the menu.
+  // The Android bridge can appear a moment after this script runs: looked up again when used.
   var NN = window.NeoNative;
   var canDownload = !!(NN && NN.dlAdd);
+
+  function refreshNN() {
+    NN = window.NeoNative;
+    canDownload = !!(NN && NN.dlAdd);
+    return canDownload;
+  }
   var ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
 
   function gb(bytes) {
@@ -862,19 +869,21 @@
   }
 
   function addDownloadsMenu() {
+    refreshNN();
     if (!canDownload || document.querySelector('.menu__item[data-action="neo_downloads"]')) return;
     var list = document.querySelector('.menu .menu__list');
     if (!list) return;
     var item = $('<li class="menu__item selector" data-action="neo_downloads"><div class="menu__ico">' + ICON_DL +
       '</div><div class="menu__text">Загрузки</div></li>');
     item.on('hover:enter', openDownloads);
-    var after = list.querySelector('.menu__item[data-action="history"]') || list.querySelector('.menu__item[data-action="favorite"]');
+    var after = document.querySelector('.menu .menu__item[data-action="history"]') || document.querySelector('.menu .menu__item[data-action="favorite"]');
     if (after) $(after).after(item); else $(list).append(item);
   }
 
   var playing = null;
 
   function watchPlayerForDownloads() {
+    refreshNN();
     if (!canDownload || !Lampa.Player || !Lampa.Player.listener) return;
     Lampa.Player.listener.follow('start', function (data) {
       playing = data || null;
@@ -900,7 +909,7 @@
 
   function watchTorrentsForDownloads() {
     Lampa.Listener.follow('torrent_file', function (e) {
-      if (e.type !== 'onlong' || !e.menu || !canDownload) return;
+      if (e.type !== 'onlong' || !e.menu || !refreshNN()) return;
       var movie = e.params && e.params.movie || {};
       var name = movie.title || movie.name || '';
       e.menu.push({
@@ -1444,12 +1453,12 @@
   /* ------------------------------------------------------------ start */
 
   function start() {
+    refreshNN();
     hookImages();
     hookExitDialog();
     addSettings();
     addRecommendations();
     if (NN && NN.appVersion) A_addUpdateButton();
-    addDownloadsMenu();
     watchPlayerForDownloads();
     watchTorrentsForDownloads();
     setTimeout(function () { if (on('neo_auto_update')) checkUpdate(false); }, 20000);
@@ -1464,11 +1473,12 @@
     hookStore();
     watchExtensions();
     watchSettings();
-    Lampa.Listener.follow('menu', function (e) { if (e.type === 'start') dropCubMenu(e.body); });
+    Lampa.Listener.follow('menu', function (e) { if (e.type === 'start') { dropCubMenu(e.body); setTimeout(addDownloadsMenu, 0); } });
     var ready = function () {
       dropCubMenu(document.querySelector('.menu'));
       saveBootScripts();
       addMenuItem();
+      addDownloadsMenu();
       addHeadButton();
       Lampa.Storage.set('neo_sleep', '0');
     };
