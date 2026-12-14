@@ -495,6 +495,36 @@
     $(list).append(item);
   }
 
+  /* ------------------------------------------------------------ support the author */
+
+  var SUPPORT_URL = 'https://send.monobank.ua/7svuxTzQsS';
+  var ICON_HEART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>';
+
+  function openSupport() {
+    var back = Lampa.Controller.enabled().name;
+    var html = $('<div class="neo-support">' +
+      '<div class="neo-support__by">При підтримці andrprod</div>' +
+      '<img class="neo-support__qr" src="neo/support_qr.png" alt="QR">' +
+      '<div class="neo-support__text">Наведіть камеру телефона на QR-код, щоб підтримати автора Зоря ТВ</div>' +
+      '<div class="neo-support__url">' + SUPPORT_URL.replace('https://', '') + '</div>' +
+      '<div class="simple-button selector neo-support__close">Закрити</div>' +
+      '</div>');
+    var close = function () { Lampa.Modal.close(); Lampa.Controller.toggle(back === 'modal' ? 'content' : back); };
+    html.find('.neo-support__close').on('hover:enter', close);
+    Lampa.Modal.open({ title: 'Підтримати автора', html: html, size: 'small', onBack: close });
+  }
+
+  function addSupportMenu() {
+    if (document.querySelector('.menu__item[data-action="neo_support"]')) return;
+    var settings = [].slice.call(document.querySelectorAll('.menu .menu__item[data-action="settings"]')).filter(function (el) { return el.offsetParent !== null; })[0]
+      || document.querySelector('.menu .menu__item[data-action="settings"]');
+    if (!settings) return;
+    var item = $('<li class="menu__item selector" data-action="neo_support"><div class="menu__ico">' + ICON_HEART +
+      '</div><div class="menu__text">Підтримати автора</div></li>');
+    item.on('hover:enter', openSupport);
+    $(settings).after(item);
+  }
+
   /* ------------------------------------------------------------ sleep timer */
 
   var sleepTimer = null;
@@ -783,7 +813,9 @@
 
   function refreshNN() {
     NN = window.NeoNative;
-    canDownload = !!(NN && NN.dlAdd);
+    // Downloads are still being finished: off unless «Загрузки (в разработке)» is switched on.
+    var want = Lampa.Storage.get('neo_downloads', false);
+    canDownload = !!(NN && NN.dlAdd) && (want === true || want === 'true');
     return canDownload;
   }
   var ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
@@ -833,8 +865,13 @@
     Lampa.Player.playlist([{ url: url, title: d.title }]);
   }
 
-  function openDownloads() {
-    var back = Lampa.Controller.enabled().name;
+  // Where «Назад» returns: remembered once, when the list is opened from the menu or a page —
+  // reopening it from its own submenu must not remember the closed list itself (that froze the remote).
+  var dlBack = 'content';
+  function openDownloads(fromSelf) {
+    var now = Lampa.Controller.enabled().name;
+    if (fromSelf !== true && now !== 'select') dlBack = now;
+    var back = dlBack;
     var list = dlItems().sort(function (a, b) { return (b.added || 0) - (a.added || 0); });
     var free = parseInt(NN.dlFree(), 10);
     var items = list.map(function (d) {
@@ -863,14 +900,14 @@
     Lampa.Select.show({
       title: d.title,
       items: acts,
-      onBack: openDownloads,
+      onBack: function () { openDownloads(true); },
       onSelect: function (a) {
         if (a.play) { Lampa.Controller.toggle(back); return playDownload(d); }
         if (a.ext) { NN.dlOpen(d.id); return Lampa.Controller.toggle(back); }
         if (a.pause) NN.dlPause(d.id);
         if (a.resume) NN.dlResume(d.id);
         if (a.remove) NN.dlRemove(d.id);
-        setTimeout(openDownloads, 200);
+        setTimeout(function () { openDownloads(true); }, 200);
       }
     });
   }
@@ -888,7 +925,7 @@
     if (menu.querySelector('.menu__item[data-action="neo_downloads"]')) return;
     var item = $('<li class="menu__item selector" data-action="neo_downloads"><div class="menu__ico">' + ICON_DL +
       '</div><div class="menu__text">Загрузки</div></li>');
-    item.on('hover:enter', openDownloads);
+    item.on('hover:enter', function () { openDownloads(); });
     var after = menu.querySelector('.menu__item[data-action="history"]') || menu.querySelector('.menu__item[data-action="favorite"]');
     if (after) $(after).after(item); else $(list).append(item);
   }
@@ -1241,10 +1278,12 @@
       ['neo_smart_bookmarks', 'trigger', null, true, 'Умные папки в избранном', 'Сами собираются: «Скоро выйдет», «Ещё не смотрели», «Лучшее из несмотренного», любимые жанры'],
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
+      ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
 
+    if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_downloads'; });
     if (NN && NN.iconGet) Lampa.Storage.set('neo_app_icon', NN.iconGet() || 'zorya');
     if (NN && NN.iconSet) params.push(['neo_app_icon', 'select', ICON_CHOICES, (NN.iconGet && NN.iconGet()) || 'zorya', 'Иконка приложения',
       'Как Зоря выглядит на главном экране телевизора или телефона']);
@@ -1261,6 +1300,7 @@
             if (NN.iconSet(field('neo_app_icon'))) Lampa.Noty.show('Иконка изменена. Лаунчер обновит её через несколько секунд');
           }
           else if (p[0] === 'neo_local_bookmarks') { if (on('neo_local_bookmarks')) moveBookmarksHere(); else Lampa.Favorite.read && Lampa.Favorite.read(); }
+          else if (p[0] === 'neo_downloads') Lampa.Noty.show('Перезапустите Зоря ТВ, чтобы изменение применилось');
           else if (p[0] === 'neo_sleep') armSleep();
           else if (p[0] === 'neo_random') addMenuItem();
           else if (p[0] === 'neo_turbo') { applyTurbo(); applyLook(); }
@@ -1608,7 +1648,7 @@
     autoMoveBookmarks(0);
     // TVs have 2–3 GB for everything: Lampa keeps 5 old pages with all their posters in memory.
     // On Android keep 3 unless the user chose a number in «Остальное».
-    if (refreshNN() && localStorage.getItem('pages_save_total') === null) Lampa.Storage.set('pages_save_total', '3');
+    if (window.NeoNative && localStorage.getItem('pages_save_total') === null) Lampa.Storage.set('pages_save_total', '3');
     addLongPressDownload();
     watchPlayerForDownloads();
     watchTorrentsForDownloads();
@@ -1623,16 +1663,18 @@
     hookStore();
     watchExtensions();
     watchSettings();
-    Lampa.Listener.follow('menu', function (e) { if (e.type === 'start') { dropCubMenu(e.body); setTimeout(addDownloadsMenu, 0); } });
+    Lampa.Listener.follow('menu', function (e) { if (e.type === 'start') { dropCubMenu(e.body); setTimeout(function () { addDownloadsMenu(); addSupportMenu(); }, 0); } });
     var ready = function () {
       dropCubMenu(document.querySelector('.menu'));
       saveBootScripts();
       addMenuItem();
       addDownloadsMenu();
+      addSupportMenu();
       // plugins may rebuild the menu after start: the item is put back
       var tries = 0;
       var keep = setInterval(function () {
         addDownloadsMenu();
+        addSupportMenu();
         if (++tries > 40) clearInterval(keep);
       }, 1500);
       addHeadButton();

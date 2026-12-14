@@ -609,3 +609,11 @@ body.neo-rebuild .activity__loader { display: none !important; }
 .player-panel__neo-dl svg{width:1.6em;height:1.6em}
 .neo-tbadge--fit{background:#1f9d6b}
 .full-start__button.button--neo-dl svg{width:1.6em;height:1.6em}
+
+/* «Підтримати автора» */
+.neo-support { text-align: center; padding: 0.5em 0 0.2em; }
+.neo-support__by { font-size: 1.1em; font-weight: 600; opacity: 0.85; margin-bottom: 0.8em; }
+.neo-support__qr { display: block; width: 15em; max-width: 80%; margin: 0 auto 0.9em; background: #fff; border-radius: 1.2em; padding: 0.6em; box-sizing: border-box; }
+.neo-support__text { font-size: 1em; opacity: 0.8; line-height: 1.4; margin-bottom: 0.4em; }
+.neo-support__url { font-size: 0.95em; opacity: 0.6; margin-bottom: 1em; }
+.neo-support__close { display: inline-block; }
