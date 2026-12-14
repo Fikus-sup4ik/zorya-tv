@@ -878,6 +878,7 @@
   function addDownloadsMenu() {
     refreshNN();
     if (!canDownload) return;
+    addLongPressDownload();
     var shown = function (el) { return el && el.offsetParent !== null; };
     // plugins can keep hidden copies of the menu: the item goes into the one on screen
     var lists = [].slice.call(document.querySelectorAll('.menu .menu__list')).filter(shown);
@@ -1006,6 +1007,24 @@
     };
   }
 
+  // Long press on any poster: «Скачать» opens the card and starts the same source chooser.
+  var dlPending = null;
+  function addLongPressDownload() {
+    if (!refreshNN() || addLongPressDownload.done || !Lampa.Manifest) return;
+    addLongPressDownload.done = true;
+    Lampa.Manifest.plugins = {
+      type: 'video',
+      name: 'Скачать',
+      subtitle: 'Сохранить на устройство и смотреть без интернета',
+      onContextMenu: function () { return { name: 'Скачать', description: '' }; },
+      onContextLauch: function (data) {
+        if (!data || !data.id) return;
+        dlPending = { id: data.id, until: Date.now() + 60000 };
+        Lampa.Router.call('full', data);
+      }
+    };
+  }
+
   function addCardDownloadButton(body, movie) {
     if (!refreshNN() || !body || body.querySelector('.button--neo-dl')) return;
     var row = body.querySelector('.full-start-new__buttons');
@@ -1020,6 +1039,10 @@
       $(play).trigger('hover:enter');
     });
     $(play).after(btn);
+    if (dlPending && dlPending.id == movie.id && Date.now() < dlPending.until) {
+      dlPending = null;
+      setTimeout(function () { btn.trigger('hover:enter'); }, 300);
+    }
   }
 
   /* ------------------------------------------------------------ app icon (Android) */
@@ -1109,6 +1132,24 @@
 
   // Copies every bookmark folder and the history from the CUB account into the device's own
   // bookmarks (Lampa's local «favorite»), keeping what is already there; nothing is deleted in CUB.
+  // Bookmarks live on the device by default: CUB caps folders at 500/2000. Once, on the first start,
+  // everything already in CUB is copied here (CUB loads its list a moment after start, so wait for it).
+  function autoMoveBookmarks(tries) {
+    if (Lampa.Storage.get('neo_bm_moved_v1', false)) return;
+    if (!on('neo_local_bookmarks')) return;
+    var Acc = Lampa.Account;
+    var logged = Acc && Acc.Permit && Acc.Permit.access;
+    var B = Acc && Acc.Bookmarks;
+    var cub = (logged && B && B.all) ? (B.all() || []).length : 0;
+    if (logged && !cub && (tries || 0) < 20) {
+      setTimeout(function () { autoMoveBookmarks((tries || 0) + 1); }, 3000);
+      return;
+    }
+    Lampa.Storage.set('neo_bm_moved_v1', true);
+    if (cub) moveBookmarksHere();
+    else if (Lampa.Favorite.read) Lampa.Favorite.read();
+  }
+
   function moveBookmarksHere() {
     var moved = 0;
     try {
@@ -1166,7 +1207,7 @@
       ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
       ['neo_recs', 'trigger', null, true, 'Умные рекомендации', 'Ряд «Для вас» на главной: подобрано по истории, лайкам и закладкам, без уже просмотренного'],
       ['neo_smart_bookmarks', 'trigger', null, true, 'Умные папки в избранном', 'Сами собираются: «Скоро выйдет», «Ещё не смотрели», «Лучшее из несмотренного», любимые жанры'],
-      ['neo_local_bookmarks', 'trigger', null, false, 'Закладки на устройстве',
+      ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
@@ -1532,6 +1573,8 @@
     addSettings();
     addRecommendations();
     addSmartBookmarks();
+    autoMoveBookmarks(0);
+    addLongPressDownload();
     watchPlayerForDownloads();
     watchTorrentsForDownloads();
     applyTurbo();
