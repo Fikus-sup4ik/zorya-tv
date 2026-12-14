@@ -185,6 +185,25 @@
         }
     }
 
+    // Прибирає плагін зі списку розширень цієї Lampa і перезапускає її
+    function removeSelf() {
+        var isMine = function (p) {
+            var u = String((p && p.url) || p || '');
+            return u.indexOf('lampa-zorya-redirect') >= 0 || u.indexOf('redirect-core.js') >= 0;
+        };
+        try {
+            var list = JSON.parse(window.localStorage.getItem('plugins') || '[]');
+            var left = [];
+            for (var i = 0; i < list.length; i++) if (!isMine(list[i])) left.push(list[i]);
+            if (window.Lampa && window.Lampa.Storage) window.Lampa.Storage.set('plugins', left);
+            else window.localStorage.setItem('plugins', JSON.stringify(left));
+        } catch (e) {}
+        try {
+            if (window.Lampa && window.Lampa.Noty) window.Lampa.Noty.show('Плагін видалено. Якщо він є в акаунті CUB — видаліть його ще й у Налаштування → Розширення.');
+        } catch (e) {}
+        setTimeout(function () { try { window.location.reload(); } catch (e) {} }, 2500);
+    }
+
     function showFallbackMenu() {
         if (closed) return;
         var L = window.Lampa;
@@ -193,6 +212,7 @@
             var items = [{ title: 'Перейти на нову адресу', action: 'go' }];
             if (isWebOS || isTizen || isAndroidApp) items.push({ title: 'Відкрити у браузері пристрою', action: 'browser' });
             items.push({ title: 'Залишитись тут', action: 'stay' });
+            items.push({ title: 'Видалити цей плагін', action: 'remove' });
 
             L.Select.show({
                 title: 'Нова адреса: ' + TARGET,
@@ -201,6 +221,8 @@
                     if (item.action === 'go') {
                         showOverlay(overlayText('Переходимо…'));
                         go();
+                    } else if (item.action === 'remove') {
+                        removeSelf();
                     } else if (item.action === 'browser') {
                         openInBrowser();
                     } else if (L.Controller) {
