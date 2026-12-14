@@ -417,7 +417,12 @@
     return n < 10 ? '0' + n : '' + n;
   }
 
+  // A mistake here must never stop the film card (or the plugins that listen after Зоря).
   function onFull(e) {
+    try { onFullSafe(e); } catch (err) { console.error('Зоря ТВ', 'card', err); }
+  }
+
+  function onFullSafe(e) {
     if (e.type !== 'complite' || !e.data || !e.data.movie) return;
     var movie = e.data.movie;
     var body = e.body && e.body[0] ? e.body[0] : null;
@@ -959,6 +964,62 @@
       var title = $(e.item).find('.torrent-item__title');
       if (title.length) title.after(box); else $(e.item).prepend(box);
     });
+  }
+
+  /* ------------------------------------------------------------ «Скачать» in the film card */
+
+  // The card's «Скачать» opens the same choice of sources as «Смотреть»; whatever the user then
+  // starts (a torrent file, an online source) is saved to the device instead of being played.
+  var dlMode = null; // { card, until }
+
+  function dlArmed() {
+    if (dlMode && Date.now() > dlMode.until) dlMode = null;
+    return dlMode;
+  }
+
+  function pickCompact(data) {
+    // a quality list from an online source: 1080p (or the best below it) instead of 4K
+    var q = data && data.quality;
+    if (!q || typeof q !== 'object') return data.url;
+    var keys = Object.keys(q).filter(function (k) { return typeof q[k] === 'string' && q[k]; });
+    var num = function (k) { return parseInt(k, 10) || 0; };
+    var under = keys.filter(function (k) { return num(k) && num(k) <= 1080; }).sort(function (a, b) { return num(b) - num(a); });
+    return under.length ? q[under[0]] : data.url;
+  }
+
+  function hookPlayerForDownloads() {
+    var P = Lampa.Player;
+    if (!P || P.__neoDl) return;
+    P.__neoDl = true;
+    var play = P.play;
+    P.play = function (data) {
+      var m = dlArmed();
+      if (m && data && data.url) {
+        dlMode = null;
+        var card = m.card || {};
+        var name = card.title || card.name || data.title;
+        startDownload(pickCompact(data), name, name !== data.title ? (data.title || '') : '', card);
+        try { Lampa.Controller.toggle('content'); } catch (e) {}
+        return;
+      }
+      return play.apply(this, arguments);
+    };
+  }
+
+  function addCardDownloadButton(body, movie) {
+    if (!refreshNN() || !body || body.querySelector('.button--neo-dl')) return;
+    var row = body.querySelector('.full-start-new__buttons');
+    var play = body.querySelector('.button--play');
+    if (!row || !play) return;
+    var btn = $('<div class="full-start__button selector button--neo-dl">' + ICON_DL + '<span>Скачать</span></div>');
+    btn.on('hover:enter', function () {
+      hookPlayerForDownloads();
+      dlMode = { card: movie, until: Date.now() + 15 * 60 * 1000 };
+      var free = parseInt(NN.dlFree(), 10);
+      Lampa.Noty.show('Выберите источник и файл — Зоря скачает его, а не включит. Свободно ' + gb(free) + ': берите 1080p на 2–6 ГБ, а не 4K');
+      $(play).trigger('hover:enter');
+    });
+    $(play).after(btn);
   }
 
   /* ------------------------------------------------------------ app icon (Android) */
