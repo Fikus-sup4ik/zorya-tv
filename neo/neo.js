@@ -961,145 +961,9 @@
     });
   }
 
-  function A_addUpdateButton() {
-    Lampa.SettingsApi.addParam({
-      component: 'neo',
-      param: { name: 'neo_update_now', type: 'button' },
-      field: { name: 'Проверить обновления', description: 'Версия: ' + (function () { try { return JSON.parse(NN.appVersion()).name; } catch (e) { return '?'; } })() },
-      onChange: function () { checkUpdate(true); }
-    });
-  }
-
-  /* ------------------------------------------------------------ «Скачать» in the film card */
-
-  // The card's «Скачать» opens the same choice of sources as «Смотреть»; whatever the user then
-  // starts (a torrent file, an online source) is saved to the device instead of being played.
-  var dlMode = null; // { card, until }
-
-  function dlArmed() {
-    if (dlMode && Date.now() > dlMode.until) dlMode = null;
-    return dlMode;
-  }
-
-  function pickCompact(data) {
-    // a quality list from an online source: 1080p (or the best below it) instead of 4K
-    var q = data && data.quality;
-    if (!q || typeof q !== 'object') return data.url;
-    var keys = Object.keys(q).filter(function (k) { return typeof q[k] === 'string' && q[k]; });
-    var num = function (k) { return parseInt(k, 10) || 0; };
-    var under = keys.filter(function (k) { return num(k) && num(k) <= 1080; }).sort(function (a, b) { return num(b) - num(a); });
-    return under.length ? q[under[0]] : data.url;
-  }
-
-  function hookPlayerForDownloads() {
-    var P = Lampa.Player;
-    if (!P || P.__neoDl) return;
-    P.__neoDl = true;
-    var play = P.play;
-    P.play = function (data) {
-      var m = dlArmed();
-      if (m && data && data.url) {
-        dlMode = null;
-        var card = m.card || {};
-        var name = card.title || card.name || data.title;
-        startDownload(pickCompact(data), name, name !== data.title ? (data.title || '') : '', card);
-        try { Lampa.Controller.toggle('content'); } catch (e) {}
-        return;
-      }
-      return play.apply(this, arguments);
-    };
-  }
-
-  function addCardDownloadButton(body, movie) {
-    if (!refreshNN() || !body || body.querySelector('.button--neo-dl')) return;
-    var row = body.querySelector('.full-start-new__buttons');
-    var play = body.querySelector('.button--play');
-    if (!row || !play) return;
-    var btn = $('<div class="full-start__button selector button--neo-dl">' + ICON_DL + '<span>Скачать</span></div>');
-    btn.on('hover:enter', function () {
-      hookPlayerForDownloads();
-      dlMode = { card: movie, until: Date.now() + 15 * 60 * 1000 };
-      var free = parseInt(NN.dlFree(), 10);
-      Lampa.Noty.show('Выберите источник и файл — Зоря скачает его, а не включит. Свободно ' + gb(free) + ': берите 1080p на 2–6 ГБ, а не 4K');
-      $(play).trigger('hover:enter');
-    });
-    $(play).after(btn);
-  }
-
   /* ------------------------------------------------------------ app icon (Android) */
 
   var ICON_CHOICES = { zorya: 'Зоря (звичайна)', dawn: 'Світанок', ocean: 'Море', ukraine: 'Україна', black: 'Чорна' };
-
-  /* ------------------------------------------------------------ updates (APK) */
-
-  // A new version is announced in update.json on Зоря's site; the APK comes from the site's
-  // GitHub releases. Android checks the signature and asks the user to install it.
-  var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/update.json';
-
-  function checkUpdate(manual) {
-    if (!NN || !NN.appVersion) {
-      if (manual) Lampa.Noty.show('Обновление через приложение доступно только в Зоря ТВ для Android');
-      return;
-    }
-    var mine = {};
-    try { mine = JSON.parse(NN.appVersion()); } catch (e) {}
-    var last = Lampa.Storage.get('neo_update_checked', 0);
-    if (!manual && Date.now() - last < 6 * 3600 * 1000) return;
-    Lampa.Storage.set('neo_update_checked', Date.now());
-    var x = new XMLHttpRequest();
-    x.open('GET', UPDATE_URL + '?t=' + Date.now());
-    x.timeout = 15000;
-    x.onload = function () {
-      var u = null;
-      try { u = JSON.parse(x.responseText); } catch (e) {}
-      if (!u || !u.code || !u.apk || x.status !== 200) {
-        if (manual) Lampa.Noty.show('У вас последняя версия Зоря ТВ' + (mine.name ? ' (' + mine.name + ')' : ''));
-        return;
-      }
-      if (u.code <= (mine.code || 0)) {
-        if (manual) Lampa.Noty.show('У вас последняя версия Зоря ТВ (' + (mine.name || u.name) + ')');
-        return;
-      }
-      if (!manual && Lampa.Storage.get('neo_update_skip', 0) == u.code) return;
-      offerUpdate(u, mine);
-    };
-    x.onerror = x.ontimeout = function () { if (manual) Lampa.Noty.show('Нет связи с сервером обновлений'); };
-    x.send();
-  }
-
-  function offerUpdate(u, mine) {
-    var back = Lampa.Controller.enabled().name;
-    Lampa.Select.show({
-      title: 'Вийшла нова Зоря ТВ ' + (u.name || ''),
-      items: [
-        { title: 'Оновити зараз', subtitle: (u.notes || 'Нові функції та виправлення') + (mine.name ? ' · у вас ' + mine.name : ''), go: true },
-        { title: 'Нагадати пізніше' },
-        { title: 'Пропустити цю версію', skip: true }
-      ],
-      onBack: function () { Lampa.Controller.toggle(back); },
-      onSelect: function (a) {
-        Lampa.Controller.toggle(back);
-        if (a.skip) Lampa.Storage.set('neo_update_skip', u.code);
-        if (!a.go) return;
-        var r = NN.updateInstall(u.apk);
-        if (r === 'refused') return Lampa.Noty.show('Это обновление нельзя установить');
-        Lampa.Noty.show('Ваша Зоря оновлюється… Завантажуємо нову версію');
-        var shown = 0;
-        var poll = setInterval(function () {
-          var st = (NN.updateState() || '').split(':');
-          if (st[0] === 'downloading') {
-            if (+st[1] >= shown + 25) { shown = +st[1]; Lampa.Noty.show('Ваша Зоря оновлюється… ' + st[1] + '%'); }
-            return;
-          }
-          clearInterval(poll);
-          if (st[0] === 'need_permission') Lampa.Noty.show('Дозвольте Зорі встановлювати оновлення і поверніться назад');
-          else if (st[0] === 'installing' || st[0] === 'ready') Lampa.Noty.show('Майже готово: натисніть «Встановити» / «Обновить»');
-          else if (st[0] === 'bad_signature') Lampa.Noty.show('Оновлення відхилено: файл підписано не Зорею');
-          else Lampa.Noty.show('Не вдалося завантажити оновлення. Спробуйте пізніше');
-        }, 1000);
-      }
-    });
-  }
 
   /* ------------------------------------------------------------ smart bookmark folders */
 
@@ -1240,7 +1104,6 @@
       ['neo_end_time', 'trigger', null, true, 'Время окончания фильма', 'В карточке: «Закончится в 23:40», если начать сейчас'],
       ['neo_random', 'trigger', null, true, 'Пункт «Случайный фильм»', 'Подбирает хороший популярный фильм одним нажатием'],
       ['neo_recs', 'trigger', null, true, 'Умные рекомендации', 'Ряд «Для вас» на главной: подобрано по истории, лайкам и закладкам, без уже просмотренного'],
-      ['neo_auto_update', 'trigger', null, true, 'Автообновление', 'Сообщать о новой версии Зоря ТВ и обновлять приложение в пару нажатий'],
       ['neo_smart_bookmarks', 'trigger', null, true, 'Умные папки в избранном', 'Сами собираются: «Скоро выйдет», «Ещё не смотрели», «Лучшее из несмотренного», любимые жанры'],
       ['neo_local_bookmarks', 'trigger', null, false, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
@@ -1608,10 +1471,8 @@
     addSettings();
     addRecommendations();
     addSmartBookmarks();
-    if (NN && NN.appVersion) A_addUpdateButton();
     watchPlayerForDownloads();
     watchTorrentsForDownloads();
-    setTimeout(function () { if (on('neo_auto_update')) checkUpdate(false); }, 20000);
     applyTurbo();
     applyLook();
     watchCards();
