@@ -539,7 +539,7 @@
   }
 
   function playerChoices() {
-    var v = { inner: 'Встроенный (Lampa)' };
+    var v = { inner: 'Встроенный (Lampa)', 'builtin.just': 'Just Player (встроен в Зорю)' };
     installedPlayers().forEach(function (p) { v[p.pkg] = p.name; });
     var cur = Lampa.Storage.get('neo_player', 'inner');
     if (cur && !v[cur]) v[cur] = cur + ' (не установлен)';
@@ -1381,7 +1381,7 @@
       var param = { name: p[0], type: p[1], default: p[3] };
       if (p[2]) param.values = p[2];
       A.addParam({
-        component: 'neo',
+        component: p[0] === 'neo_player' ? 'player' : 'neo',
         param: param,
         field: { name: p[4], description: p[5] },
         onChange: function () {
