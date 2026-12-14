@@ -1025,6 +1025,38 @@
     };
   }
 
+  // Every source of the card, the main («priority») one included — Lampa leaves that one out of
+  // its own «Источник» list, which then stays empty when it is the only source.
+  function chooseDownloadSource(body) {
+    var enabled = Lampa.Controller.enabled().name;
+    var items = [];
+    var own = '.button--play, .button--book, .button--subscribe, .button--options, .button--reaction, .button--neo-dl, .hide';
+    var rowBtns = $(body).find('.full-start-new__buttons > .full-start__button, .full-start__buttons > .full-start__button').not(own);
+    $(body).find('.buttons--container > .full-start__button').not('.hide').add(rowBtns).each(function () {
+      var icon = $(this).find('svg').prop('outerHTML');
+      var title = $(this).text().trim();
+      if (!title) return;
+      items.push({ title: title, template: icon ? 'selectbox_icon' : 'selectbox_item', icon: icon, btn: $(this) });
+    });
+    items.push({ title: 'Добавить источник', subtitle: 'Установить онлайн-плагин в «Расширениях»',
+      template: 'selectbox_icon', icon: '<svg><use xlink:href="#sprite-plus"></use></svg>', add_source: true });
+    Lampa.Select.show({
+      title: 'Откуда скачать',
+      items: items,
+      onSelect: function (a) {
+        if (a.add_source) {
+          dlMode = null;
+          Lampa.Controller.toggle('content');
+          if (Lampa.Extensions && Lampa.Extensions.show) Lampa.Extensions.show();
+        } else {
+          Lampa.Controller.toggle(enabled);
+          a.btn.trigger('hover:enter', [{}]);
+        }
+      },
+      onBack: function () { dlMode = null; Lampa.Controller.toggle(enabled); }
+    });
+  }
+
   function addCardDownloadButton(body, movie) {
     if (!refreshNN() || !body || body.querySelector('.button--neo-dl')) return;
     var row = body.querySelector('.full-start-new__buttons');
@@ -1036,7 +1068,7 @@
       dlMode = { card: movie, until: Date.now() + 15 * 60 * 1000 };
       var free = parseInt(NN.dlFree(), 10);
       Lampa.Noty.show('Выберите источник и файл — Зоря скачает его, а не включит. Свободно ' + gb(free) + ': берите 1080p на 2–6 ГБ, а не 4K');
-      $(play).trigger('hover:enter');
+      chooseDownloadSource(body);
     });
     $(play).after(btn);
     if (dlPending && dlPending.id == movie.id && Date.now() < dlPending.until) {
