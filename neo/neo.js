@@ -709,6 +709,12 @@
   window.neoExternalPlayer = function (data) {
     var pkg = Lampa.Storage.get('neo_player', 'inner');
     if (!pkg || pkg === 'inner' || !NN || !NN.playExternal || !data || typeof data.url !== 'string') return false;
+    // The chosen player is not on this device (or none at all for «Плеер Android»): play in Lampa's own player.
+    var have = installedPlayers();
+    if (pkg === 'android.chooser' ? !have.length : !have.some(function (p) { return p.pkg === pkg; })) {
+      Lampa.Noty.show('Выбранного плеера нет на устройстве — играет встроенный');
+      return false;
+    }
     var url = data.url;
     try { if (Lampa.Torserver && Lampa.Torserver.toPlayUrl) url = Lampa.Torserver.toPlayUrl(url); } catch (e) {}
     var title = String(data.title || '').replace(/<[^>]*>/g, '').trim();
