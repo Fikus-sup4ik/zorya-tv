@@ -693,12 +693,33 @@
   // or «Плеер Android» — Android asks which installed player to open each time.
   var PLAYER_PKGS = { 'com.justplus.player': 'Just+', 'top.rootu.dddplayer': 'DDD Player' };
 
+  // Just+ and DDD Player carried inside the Зоря APK (assets/players): installed with one tap.
+  function bundledPlayers() {
+    if (!NN || !NN.playersBundled) return [];
+    try { return JSON.parse(NN.playersBundled()) || []; } catch (e) { return []; }
+  }
+
+  function playerInstalled(pkg) {
+    return installedPlayers().some(function (p) { return p.pkg === pkg; });
+  }
+
+  // Opens Android's installer for a player inside Зоря. Returns false when this build does not carry it.
+  function installPlayer(pkg) {
+    if (!NN || !NN.playerInstall || bundledPlayers().indexOf(pkg) < 0) return false;
+    var name = PLAYER_PKGS[pkg] || pkg;
+    var r = NN.playerInstall(pkg);
+    if (r === 'permission') Lampa.Noty.show('Разрешите Зоря ТВ устанавливать приложения — потом ' + name + ' установится сам');
+    else if (r === 'ok') Lampa.Noty.show(name + ' уже в Зоре — нажмите «Установить»');
+    return r === 'ok' || r === 'permission';
+  }
+
   function playerChoices() {
     var have = {};
     installedPlayers().forEach(function (p) { have[p.pkg] = true; });
+    var inside = bundledPlayers();
     var v = { inner: 'Встроенный (Lampa)' };
     Object.keys(PLAYER_PKGS).forEach(function (pkg) {
-      v[pkg] = PLAYER_PKGS[pkg] + (have[pkg] ? '' : ' (не установлен)');
+      v[pkg] = PLAYER_PKGS[pkg] + (have[pkg] ? '' : inside.indexOf(pkg) >= 0 ? ' (установить из Зори)' : ' (не установлен)');
     });
     v['android.chooser'] = 'Плеер Android (выбрать самому)';
     var cur = Lampa.Storage.get('neo_player', 'inner');
@@ -712,7 +733,8 @@
     // The chosen player is not on this device (or none at all for «Плеер Android»): play in Lampa's own player.
     var have = installedPlayers();
     if (pkg === 'android.chooser' ? !have.length : !have.some(function (p) { return p.pkg === pkg; })) {
-      Lampa.Noty.show('Выбранного плеера нет на устройстве — играет встроенный');
+      // Just+ / DDD inside Зоря: offer the install, this film plays in Lampa's own player meanwhile
+      if (!installPlayer(pkg)) Lampa.Noty.show('Выбранного плеера нет на устройстве — играет встроенный');
       return false;
     }
     var url = data.url;
@@ -1531,7 +1553,7 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
-      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, Just+, DDD Player или «Плеер Android» — Android спросит, какой плеер открыть'],
+      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, Just+, DDD Player или «Плеер Android». Just+ и DDD уже есть в Зоре — при выборе они ставятся одним нажатием'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
@@ -1558,6 +1580,7 @@
           else if (p[0] === 'neo_local_bookmarks') { if (on('neo_local_bookmarks')) moveBookmarksHere(); else Lampa.Favorite.read && Lampa.Favorite.read(); }
           else if (p[0] === 'neo_downloads') Lampa.Noty.show('Перезапустите Зоря ТВ, чтобы изменение применилось');
           else if (p[0] === 'neo_sleep') armSleep();
+          else if (p[0] === 'neo_player') { var pk = field('neo_player'); if (PLAYER_PKGS[pk] && !playerInstalled(pk)) installPlayer(pk); }
           else if (p[0] === 'neo_random') addMenuItem();
           else if (p[0] === 'neo_turbo') { applyTurbo(); applyLook(); }
           else applyLook();
