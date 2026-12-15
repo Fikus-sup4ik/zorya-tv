@@ -66,6 +66,67 @@
         // На старій адресі GitHub Pages не вимикаємо — звідти якраз треба переходити.
         if (location.hostname !== 'fikus-sup4ik.github.io') window.__zorya_redirect = true;
 
+        // TorrServer на телевізорі (Samsung, LG): сторінка з https не може звертатися до http://192.168…:8090.
+        // Хто вказав TorrServer з http, той один раз тихо переходить на http-дзеркало цього ж сайту
+        // (ті самі файли) разом зі своїми налаштуваннями. Стара адреса лишається входом для всіх.
+        (function () {
+            var MIRROR = ''; // напр. 'http://zorya-tv.duckdns.org/' — порожньо: вимкнено
+            var HTTPS_HOSTS = { 'zorya-tv.pages.dev': 1, 'fikus-sup4ik.github.io': 1 };
+            var SKIP = /^(cache|tmdb_cache|neo_ended_cache|neo_boot_scripts|metric_|ad_|gst_)/;
+            var MAX = 1500000;
+            try {
+                if (!MIRROR || !window.localStorage) return;
+                var ls = window.localStorage;
+                var mirrorHost = MIRROR.replace(/^https?:\/\//i, '').split('/')[0].toLowerCase();
+
+                if (location.protocol === 'https:' && HTTPS_HOSTS[location.hostname]) {
+                    if (ls.getItem('zorya_http_stay') === '1') return;
+                    var ts = [ls.getItem('torrserver_url') || '', ls.getItem('torrserver_url_two') || ''];
+                    var needHttp = ts.some(function (u) { u = String(u).replace(/^\s+|\s+$/g, ''); return u && !/^https:/i.test(u); });
+                    if (!needHttp) return;
+                    // повернулися з дзеркала одразу (воно не відкрилось або натиснули «Назад») — не крутимося по колу
+                    var last = parseInt(ls.getItem('zorya_http_last') || '0', 10);
+                    if (Date.now() - last < 20000) return;
+                    ls.setItem('zorya_http_last', String(Date.now()));
+
+                    if (ls.getItem('zorya_http_moved')) return location.replace(MIRROR + location.search);
+
+                    var data = {};
+                    var size = 0;
+                    for (var i = 0; i < ls.length; i++) {
+                        var k = ls.key(i);
+                        if (!k || SKIP.test(k) || k.indexOf('zorya_http_') === 0) continue;
+                        var v = ls.getItem(k);
+                        data[k] = v;
+                        size += k.length + (v ? v.length : 0);
+                    }
+                    // завеликі дані не влізуть в адресу: спершу відкидаємо найбільше, крім головного
+                    var keep = { torrserver_url: 1, torrserver_url_two: 1, plugins: 1, account: 1, account_email: 1, account_user: 1, account_use: 1, favorite: 1 };
+                    if (size > MAX) {
+                        Object.keys(data).filter(function (k) { return !keep[k]; })
+                            .sort(function (a, b) { return (data[b] || '').length - (data[a] || '').length; })
+                            .forEach(function (k) { if (size > MAX) { size -= k.length + (data[k] || '').length; delete data[k]; } });
+                    }
+                    var b = btoa(unescape(encodeURIComponent(JSON.stringify(data))))
+                        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                    ls.setItem('zorya_http_moved', String(Date.now()));
+                    location.replace(MIRROR + location.search + '#zorya_move_all=' + b);
+                } else if (location.host.toLowerCase() === mirrorHost) {
+                    var m = String(location.hash || '').match(/[#&]zorya_move_all=([^&]+)/);
+                    if (!m) return;
+                    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+                    if (ls.getItem('zorya_http_received')) return; // тут уже свої, новіші дані
+                    var s = m[1].replace(/-/g, '+').replace(/_/g, '/');
+                    while (s.length % 4) s += '=';
+                    var got = JSON.parse(decodeURIComponent(escape(atob(s))));
+                    for (var key in got) if (Object.prototype.hasOwnProperty.call(got, key) && typeof got[key] === 'string') {
+                        try { ls.setItem(key, got[key]); } catch (e) {}
+                    }
+                    ls.setItem('zorya_http_received', String(Date.now()));
+                }
+            } catch (e) {}
+        })();
+
         // Перенесення акаунта CUB зі старої адреси Lampa (плагін lampa-zorya-redirect).
         // Дані приходять після # (на сервер не надсилаються); записуємо їх і одразу прибираємо з адреси.
         (function () {

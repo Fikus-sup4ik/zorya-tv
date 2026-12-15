@@ -214,7 +214,8 @@
 
     function autoRedirect(when) {
         if (redirectStarted) return;
-        if (sameAsTarget()) return;
+        // усередині самої Зорі (і на її http-дзеркалі) нікуди не переходимо — інакше по колу
+        if (window.zorya_tv || sameAsTarget()) return;
         if (!isPermanent()) {
             log('плагін запущено (' + when + '), автоперехід вимкнено');
             return;
