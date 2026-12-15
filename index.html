@@ -70,7 +70,7 @@
         // Хто вказав TorrServer з http, той один раз тихо переходить на http-дзеркало цього ж сайту
         // (ті самі файли) разом зі своїми налаштуваннями. Стара адреса лишається входом для всіх.
         (function () {
-            var MIRROR = ''; // напр. 'http://zorya-tv.duckdns.org/' — порожньо: вимкнено
+            var MIRROR = 'http://zorya-tv.duckdns.org/'; // порожньо — вимкнено
             var HTTPS_HOSTS = { 'zorya-tv.pages.dev': 1, 'fikus-sup4ik.github.io': 1 };
             var SKIP = /^(cache|tmdb_cache|neo_ended_cache|neo_boot_scripts|metric_|ad_|gst_)/;
             var MAX = 1500000;
