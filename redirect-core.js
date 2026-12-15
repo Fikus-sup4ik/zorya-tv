@@ -94,7 +94,31 @@
         try { Lampa.Noty.show(text); } catch (e) {}
     }
 
+    // Чи відповідає адреса взагалі. Помилка в адресі (такого сайту немає) — не переходимо,
+    // інакше Lampa при кожному запуску відкривала б порожню сторінку з помилкою.
+    // Без fetch (дуже старі ТВ) перевірити не можна — тоді переходимо, як раніше.
+    function checkUrl(url, done) {
+        var finished = false;
+        function finish(ok) { if (!finished) { finished = true; done(ok); } }
+        if (!window.fetch) return finish(true);
+        setTimeout(function () { finish(false); }, 7000);
+        try {
+            window.fetch(url.split('#')[0], { mode: 'no-cors', cache: 'no-store' })
+                .then(function () { finish(true); }, function () { finish(false); });
+        } catch (e) { finish(true); }
+    }
+
     function apply() {
+        var url = getUrl();
+        noty('Перевіряємо адресу: ' + url);
+        checkUrl(url, function (ok) {
+            if (ok) return applyChecked();
+            log('адреса не відповідає: ' + url + ', нічого не змінено');
+            noty('Адреса не відповідає: ' + url + '. Перевірте, чи правильно написано');
+        });
+    }
+
+    function applyChecked() {
         var url = getUrl();
         var full = lsGet(SENT) === 'true' ? url : withAccount(url);
 
@@ -260,13 +284,25 @@
         if (document.body) show();
         else document.addEventListener('DOMContentLoaded', show, false);
 
-        setTimeout(function () {
-            if (cancelled) return;
-            var url = getUrl();
+        var url = getUrl();
+        var waited = false;
+        var reachable = null;
+        function go() {
+            if (cancelled || !waited || reachable === null) return;
+            if (!reachable) {
+                document.removeEventListener('keydown', onKey, true);
+                if (box && box.parentNode) box.parentNode.removeChild(box);
+                log('адреса не відповідає: ' + url + ', залишаюсь тут');
+                noty('Адреса ' + url + ' не відповідає — залишаюсь тут. Змінити: Налаштування → Нова адреса Lampa');
+                return;
+            }
             try { window.location.href = url; } catch (e) {
                 try { window.location.replace(url); } catch (e2) {}
             }
-        }, 800);
+        }
+        checkUrl(url, function (ok) { reachable = ok; go(); });
+        // час, щоб натиснути «Назад» або «Вниз»
+        setTimeout(function () { waited = true; go(); }, 1500);
     }
 
     try { autoRedirect('під час завантаження'); } catch (e) {}
