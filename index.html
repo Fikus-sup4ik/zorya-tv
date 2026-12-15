@@ -64,7 +64,12 @@
         window.zorya_tv = true;
         // Вимикає старі версії плагіна переходу (вони перевіряють цю змінну першою).
         // На старій адресі GitHub Pages не вимикаємо — звідти якраз треба переходити.
-        if (location.hostname !== 'fikus-sup4ik.github.io') window.__zorya_redirect = true;
+        if (location.hostname !== 'fikus-sup4ik.github.io') {
+            window.__zorya_redirect = true;
+            // і саме ядро плагіна (redirect-core.js), навіть стару збережену копію: всередині Зорі
+            // воно не повинно нікуди переходити чи переписувати адресу Lampa для ПК
+            window.__zorya_redirect_core = true;
+        }
 
         // TorrServer на телевізорі (Samsung, LG): сторінка з https не може звертатися до http://192.168…:8090.
         // Хто вказав TorrServer з http, той один раз тихо переходить на http-дзеркало цього ж сайту
