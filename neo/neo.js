@@ -689,11 +689,20 @@
     try { return JSON.parse(NN.playersList()) || []; } catch (e) { return []; }
   }
 
+  // Only in the Android app (the site has no NeoNative): Lampa's own player, Just+, DDD,
+  // or «Плеер Android» — Android asks which installed player to open each time.
+  var PLAYER_PKGS = { 'com.justplus.player': 'Just+', 'top.rootu.dddplayer': 'DDD Player' };
+
   function playerChoices() {
-    var v = { inner: 'Встроенный (Lampa)', 'builtin.just': 'Just Player (встроен в Зорю)' };
-    installedPlayers().forEach(function (p) { v[p.pkg] = p.name; });
+    var have = {};
+    installedPlayers().forEach(function (p) { have[p.pkg] = true; });
+    var v = { inner: 'Встроенный (Lampa)' };
+    Object.keys(PLAYER_PKGS).forEach(function (pkg) {
+      v[pkg] = PLAYER_PKGS[pkg] + (have[pkg] ? '' : ' (не установлен)');
+    });
+    v['android.chooser'] = 'Плеер Android (выбрать самому)';
     var cur = Lampa.Storage.get('neo_player', 'inner');
-    if (cur && !v[cur]) v[cur] = cur + ' (не установлен)';
+    if (cur && !v[cur]) Lampa.Storage.set('neo_player', 'inner'); // a player that is no longer in the list
     return v;
   }
 
@@ -1516,7 +1525,7 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
-      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, Just Player (встроен в Зорю) или установленный на устройстве (Just+, DDD Player…)'],
+      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, Just+, DDD Player или «Плеер Android» — Android спросит, какой плеер открыть'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
