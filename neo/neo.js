@@ -719,11 +719,9 @@
     var inside = bundledPlayers();
     var v = { inner: 'Встроенный (Lampa)' };
     // Just+ built into Зоря ТВ itself: plays straight away, nothing to install
-    if (NN && NN.playersBuiltin && NN.playersBuiltin().indexOf('builtin.just') >= 0) v['builtin.just'] = 'Just+ (встроен в Зорю)';
+    if (NN && NN.playersBuiltin && NN.playersBuiltin().indexOf('builtin.just') >= 0) v['builtin.just'] = 'Just (встроен в Зорю)';
     Object.keys(PLAYER_PKGS).forEach(function (pkg) {
-      // the installed Just+ app is offered only when it is there: the built-in one covers the rest
-      if (pkg === 'com.justplus.player' && v['builtin.just'] && !have[pkg]) return;
-      v[pkg] = PLAYER_PKGS[pkg] + (have[pkg] ? (pkg === 'com.justplus.player' ? ' (приложение)' : '') : inside.indexOf(pkg) >= 0 ? ' (установить из Зори)' : ' (не установлен)');
+      v[pkg] = PLAYER_PKGS[pkg] + (have[pkg] ? '' : inside.indexOf(pkg) >= 0 ? ' (установить из Зори)' : ' (не установлен)');
     });
     v['android.chooser'] = 'Плеер Android (выбрать самому)';
     var cur = Lampa.Storage.get('neo_player', 'inner');
@@ -734,13 +732,13 @@
   window.neoExternalPlayer = function (data) {
     var pkg = Lampa.Storage.get('neo_player', 'inner');
     if (!pkg || pkg === 'inner' || !NN || !NN.playExternal || !data || typeof data.url !== 'string') return false;
-    // Just+ built into Зоря: always there
+    // Just built into Зоря: always there
     if (pkg === 'builtin.just') {
       var u = data.url; try { if (Lampa.Torserver && Lampa.Torserver.toPlayUrl) u = Lampa.Torserver.toPlayUrl(u); } catch (e) {}
       var t = String(data.title || '').replace(/<[^>]*>/g, '').trim();
       var ps = data.timeline && data.timeline.time > 0 ? Math.round(data.timeline.time * 1000) : 0;
       if (NN.playExternal(pkg, u, t, ps)) return true;
-      Lampa.Noty.show('Не удалось открыть Just+ — играет встроенный');
+      Lampa.Noty.show('Не удалось открыть Just — играет встроенный');
       return false;
     }
     // The chosen player is not on this device (or none at all for «Плеер Android»): play in Lampa's own player.
@@ -1566,7 +1564,7 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
-      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, Just+ (встроен в Зорю, ничего ставить не нужно), DDD Player (ставится из Зори одним нажатием) или «Плеер Android»'],
+      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, Just (встроен в Зорю, ничего ставить не нужно), Just+ и DDD Player (уже в Зоре, ставятся одним нажатием) или «Плеер Android»'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
