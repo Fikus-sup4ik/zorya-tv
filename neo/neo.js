@@ -1932,6 +1932,30 @@
 
   /* ------------------------------------------------------------ start */
 
+  /* -------------------------------------------- search from the TV (Android app) */
+
+  // «Окей Google, найди … в Зоря ТВ», the system search box, a film picked in the TV's search:
+  // the app keeps the request until the page takes it (NeoNative.takeAction, once).
+  var intentReady = false;
+  function runIntent() {
+    var nn = window.NeoNative;
+    if (!intentReady || !nn || !nn.takeAction) return;
+    var a;
+    try { a = JSON.parse(nn.takeAction() || 'null'); } catch (e) { return; }
+    if (!a) return;
+    if (a.type === 'search') {
+      var q = String(a.query || '').replace(/[<>"'`]/g, ' ').trim().slice(0, 200);
+      if (!q || !Lampa.Search) return;
+      try { Lampa.Search.close(); } catch (e) {}
+      Lampa.Search.open({ input: q });
+    } else if (a.type === 'card' && (a.method === 'movie' || a.method === 'tv') && /^\d{1,10}$/.test(String(a.id))) {
+      var id = parseInt(a.id, 10);
+      try { Lampa.Search.close(); } catch (e) {}
+      Lampa.Activity.push({ url: '', component: 'full', id: id, method: a.method, card: { id: id, source: 'tmdb' }, source: 'tmdb' });
+    }
+  }
+  window.zoryaIntent = runIntent;
+
   function start() {
     refreshNN();
     hookImages();
@@ -1961,6 +1985,8 @@
     watchSettings();
     Lampa.Listener.follow('menu', function (e) { if (e.type === 'start') { dropCubMenu(e.body); setTimeout(function () { addDownloadsMenu(); addSupportMenu(); }, 0); } });
     var ready = function () {
+      intentReady = true;
+      setTimeout(runIntent, 300);
       dropCubMenu(document.querySelector('.menu'));
       saveBootScripts();
       addMenuItem();

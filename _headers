@@ -1,0 +1,5 @@
+# Security headers for zorya-tv.pages.dev (Cloudflare Pages)
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(), payment=(), usb=()

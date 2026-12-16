@@ -208,14 +208,6 @@
      "icon_neo": "chart"
     },
     {
-     "name": "Стильный рейтинг",
-     "link": "https://maxsmeller.github.io/lampa-plugins/rat.js",
-     "descr": "Оформление рейтинга",
-     "author": "@maxsmeller",
-     "color": "#ff9f43",
-     "icon_neo": "star"
-    },
-    {
      "name": "Настройка рейтинга",
      "link": "https://amikdn.github.io/rate.js",
      "descr": "Какие рейтинги показывать",
@@ -538,14 +530,6 @@
      "author": "@levende",
      "color": "#22c55e",
      "icon_neo": "cards"
-    },
-    {
-     "name": "MovieTV",
-     "link": "https://rugaroo888.github.io/movietv-plugin/MovieTV.js",
-     "descr": "Подборки MovieTV",
-     "author": "@rugaroo888",
-     "color": "#22c55e",
-     "icon_neo": "tv"
     },
     {
      "name": "Смотрят сообществом",
