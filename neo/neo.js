@@ -1984,6 +1984,12 @@
   function runIntent() {
     var nn = window.NeoNative;
     if (!intentReady || !nn || !nn.takeAction) return;
+    // on a cold start Lampa opens its start page half a second after «ready»: the film goes on
+    // top of it, not under it
+    if (!Lampa.Activity.all().length) {
+      if ((runIntent.waits = (runIntent.waits || 0) + 1) < 60) setTimeout(runIntent, 200);
+      return;
+    }
     var a;
     try { a = JSON.parse(nn.takeAction() || 'null'); } catch (e) { return; }
     if (!a) return;
