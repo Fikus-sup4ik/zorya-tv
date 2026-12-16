@@ -719,16 +719,20 @@
     var inside = bundledPlayers();
     var v = { inner: 'Встроенный (Lampa)' };
     // DDD Player built into Зоря ТВ itself: plays straight away, nothing to install
-    if (NN && NN.playersBuiltin && NN.playersBuiltin().indexOf('builtin.ddd') >= 0) v['builtin.ddd'] = 'DDD Player (встроен в Зорю)';
+    var built = NN && NN.playersBuiltin ? NN.playersBuiltin() : '';
+    if (built.indexOf('builtin.ddd') >= 0) v['builtin.ddd'] = 'DDD Player (встроен в Зорю)';
+    // Just Player built in as well (open-source Just; Just+ itself is closed and installs from Зоря)
+    if (built.indexOf('builtin.just') >= 0) v['builtin.just'] = 'Just Player (встроен в Зорю)';
     Object.keys(PLAYER_PKGS).forEach(function (pkg) {
       // the DDD app itself is offered only when it is installed: the built-in one covers the rest
       if (pkg === 'top.rootu.dddplayer' && v['builtin.ddd'] && !have[pkg]) return;
+      if (pkg === 'com.brouken.player' && v['builtin.just'] && !have[pkg]) return;
       v[pkg] = PLAYER_PKGS[pkg] + (have[pkg] ? '' : inside.indexOf(pkg) >= 0 ? ' (установить из Зори)' : ' (не установлен)');
     });
     v['android.chooser'] = 'Плеер Android (выбрать самому)';
     var cur = Lampa.Storage.get('neo_player', 'inner');
-    // the built-in Just was replaced by the built-in DDD: keep such a choice on a built-in player
-    if (cur === 'builtin.just' && v['builtin.ddd']) { cur = 'builtin.ddd'; Lampa.Storage.set('neo_player', cur); }
+    // a build without the built-in Just: keep such a choice on a built-in player
+    if (cur === 'builtin.just' && !v['builtin.just'] && v['builtin.ddd']) { cur = 'builtin.ddd'; Lampa.Storage.set('neo_player', cur); }
     if (cur && !v[cur]) Lampa.Storage.set('neo_player', 'inner'); // a player that is no longer in the list
     return v;
   }
@@ -736,13 +740,13 @@
   window.neoExternalPlayer = function (data) {
     var pkg = Lampa.Storage.get('neo_player', 'inner');
     if (!pkg || pkg === 'inner' || !NN || !NN.playExternal || !data || typeof data.url !== 'string') return false;
-    // DDD built into Зоря: always there
-    if (pkg === 'builtin.ddd') {
+    // DDD and Just built into Зоря: always there
+    if (pkg === 'builtin.ddd' || pkg === 'builtin.just') {
       var u = data.url; try { if (Lampa.Torserver && Lampa.Torserver.toPlayUrl) u = Lampa.Torserver.toPlayUrl(u); } catch (e) {}
       var t = String(data.title || '').replace(/<[^>]*>/g, '').trim();
       var ps = data.timeline && data.timeline.time > 0 ? Math.round(data.timeline.time * 1000) : 0;
       if (NN.playExternal(pkg, u, t, ps)) return true;
-      Lampa.Noty.show('Не удалось открыть DDD — играет встроенный');
+      Lampa.Noty.show('Не удалось открыть ' + (pkg === 'builtin.just' ? 'Just Player' : 'DDD') + ' — играет встроенный');
       return false;
     }
     // The chosen player is not on this device (or none at all for «Плеер Android»): play in Lampa's own player.
@@ -1568,7 +1572,7 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
-      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, DDD Player (встроен в Зорю, ничего ставить не нужно), Just+ и Just Player (уже в Зоре, ставятся одним нажатием) или «Плеер Android»'],
+      ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, DDD Player и Just Player (встроены в Зорю, ничего ставить не нужно), Just+ (уже в Зоре, ставится одним нажатием) или «Плеер Android»'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
@@ -2123,6 +2127,8 @@
       timeline.push([Math.round(performance.now()), 'app shown']);
       setTimeout(function () { if (watch) watch.disconnect(); }, 3000);
       boot.classList.add('nb-hide');
+      // Android's launch picture is no longer needed behind the page (see index.html, .nb-native)
+      document.documentElement.classList.remove('nb-native');
       setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
     }
     timer = setInterval(function () {
