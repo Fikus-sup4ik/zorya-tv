@@ -23,13 +23,44 @@
     <meta name="theme-color" content="#1d1f20">
 
     <meta name="referrer" content="never">
+
+    <script>
+        // ЗОРЯ ТВ: ряди першого екрана (ті самі адреси каталогу TMDB, що Lampa запитувала минулого разу) починають
+        // вантажитися одразу, паралельно зі скриптами. Коли Lampa попросить ці дані, відповідь уже є або в дорозі.
+        // Дані завжди свіжі (запит іде зараз), лише на ~2 с раніше. Записує список neo.js (watchFirstScreen).
+        (function () {
+            try {
+                if (!window.fetch || !window.localStorage) return;
+                var p = JSON.parse(localStorage.getItem('neo_prefetch') || 'null');
+                if (!p || !p.urls || !p.urls.length || Date.now() - (p.t || 0) > 14 * 864e5) return;
+                var pre = window.__neoPre = {};
+                window.__neoPreAt = Date.now();
+                p.urls.slice(0, 6).forEach(function (u) {
+                    if (typeof u !== 'string' || !/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/3\//i.test(u)) return;
+                    pre[u] = fetch(u, { credentials: 'omit' }).then(function (r) {
+                        if (!r.ok) throw new Error('status ' + r.status);
+                        return r.text();
+                    });
+                    pre[u]['catch'](function () {});
+                });
+            } catch (e) {}
+        })();
+    </script>
     
     <link rel="stylesheet" href="./vender/scrollbar/jquery.scrollbar.css">
     <link rel="stylesheet" href="./vender/keypad/style.css">
 
-    <link rel="preload" href="app.min.js?v=neo-0ba46aa37b" as="script">
+    <script>
+        // app.min.js (2.6 MB) starts loading at once, from the same address the loader uses below
+        (function () {
+            var b = typeof window.__neoScriptBase === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.__neoScriptBase) ? window.__neoScriptBase : '';
+            var l = document.createElement('link');
+            l.rel = 'preload'; l.as = 'script'; l.href = b + 'app.min.js?v=neo-845283cee2';
+            document.head.appendChild(l);
+        })();
+    </script>
     <link rel="stylesheet" href="css/app.css?v=4.56">
-    <link rel="stylesheet" href="neo/theme.css?v=neo-0ba46aa37b">
+    <link rel="stylesheet" href="neo/theme.css?v=neo-845283cee2">
     <style>
         /* LAMPA NEO boot screen: inline so it paints on the first frame; transform/opacity only. */
         #neo-boot{position:fixed;inset:0;z-index:1000;background:#080B12;display:flex;align-items:center;justify-content:center;font-family:"SegoeUI",sans-serif;color:#fff;transition:opacity .25s ease}
@@ -94,7 +125,12 @@
                     if (Date.now() - last < 20000) return;
                     ls.setItem('zorya_http_last', String(Date.now()));
 
-                    if (ls.getItem('zorya_http_moved')) return location.replace(MIRROR + location.search);
+                    // уже переходили раніше: на дзеркалі свої дані, туди несемо лише адреси TorrServer (могли змінитись)
+                    if (ls.getItem('zorya_http_moved')) {
+                        var t = btoa(unescape(encodeURIComponent(JSON.stringify({ torrserver_url: ts[0], torrserver_url_two: ts[1] }))))
+                            .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                        return location.replace(MIRROR + location.search + '#zorya_ts=' + t);
+                    }
 
                     var data = {};
                     var size = 0;
@@ -117,6 +153,18 @@
                     ls.setItem('zorya_http_moved', String(Date.now()));
                     location.replace(MIRROR + location.search + '#zorya_move_all=' + b);
                 } else if (location.host.toLowerCase() === mirrorHost) {
+                    var tsm = String(location.hash || '').match(/[#&]zorya_ts=([^&]+)/);
+                    if (tsm) {
+                        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+                        var t64 = tsm[1].replace(/-/g, '+').replace(/_/g, '/');
+                        while (t64.length % 4) t64 += '=';
+                        var tsv = JSON.parse(decodeURIComponent(escape(atob(t64))));
+                        ['torrserver_url', 'torrserver_url_two'].forEach(function (k) {
+                            var v = typeof tsv[k] === 'string' ? tsv[k].replace(/^\s+|\s+$/g, '') : '';
+                            if (v.length <= 200 && /^[\w.:\/\[\]@%-]*$/.test(v)) ls.setItem(k, v); // лише адреса, без скриптів
+                        });
+                        return;
+                    }
                     var m = String(location.hash || '').match(/[#&]zorya_move_all=([^&]+)/);
                     if (!m) return;
                     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
@@ -192,18 +240,35 @@
         <div class="no-network__desc">Не удалось загрузить файл: <span class="no-network__file"></span></div>
     </div>
     
-    <script src="./neo/neo.js?v=neo-0ba46aa37b"></script>
-    <script src="./neo/icons.js"></script>
-    <script src="./webos/webOSTV.js"></script>
-    <script src="./vender/jquery/jquery.js"></script>
-    <script src="./vender/notify/notify.js"></script>
-    <script src="./vender/scrollbar/jquery.scrollbar.js"></script>
-    <script src="./vender/navigator/navigator.js"></script>
-    <script src="./vender/keypad/keypad.js"></script>
+    <script>
+        // ЗОРЯ ТВ (Android): ті самі файли застосунку, але через локальний http-сервер Зорі (127.0.0.1),
+        // щоб WebView зберігав їх скомпільований код між запусками. Без нього (сайт, Windows,
+        // зайнятий порт) — з tauri.localhost, як раніше. Файл, що не завантажився, береться локально.
+        (function () {
+            var v = '?v=neo-845283cee2';
+            var files = ['neo/neo.js', 'neo/icons.js', 'webos/webOSTV.js', 'vender/jquery/jquery.js', 'vender/notify/notify.js',
+                'vender/scrollbar/jquery.scrollbar.js', 'vender/navigator/navigator.js', 'vender/keypad/keypad.js'];
+            var base = typeof window.__neoScriptBase === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.__neoScriptBase) ? window.__neoScriptBase : './';
+            window.__neoBootFiles = files;
+            window.__neoBootV = v;
+            window.__neoBase = base;
+            var html = '';
+            for (var i = 0; i < files.length; i++) {
+                html += '<script src="' + base + files[i] + v + '"' + (base === './' ? '' : ' onerror="(window.__neoFail=window.__neoFail||[]).push(' + i + ')"') + '><\/script>';
+            }
+            document.write(html);
+        })();
+    </script>
+    <script>
+        if (window.__neoFail && window.__neoFail.length) {
+            window.__neoBase = './';
+            for (var nf = 0; nf < window.__neoFail.length; nf++) document.write('<script src="./' + window.__neoBootFiles[window.__neoFail[nf]] + window.__neoBootV + '"><\/script>');
+        }
+    </script>
 
     <script>
         var lampa_url     = '';
-        var cache_version = 'neo-0ba46aa37b'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
+        var cache_version = 'neo-845283cee2'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
             
         function urlJoin(base, add) {
             if (base.charAt(base.length - 1) !== '/') {
@@ -258,7 +323,10 @@
         }
 
         function loadCurrentLampa() {
-            putScript('app.min.js?v=' + cache_version, function () {})
+            var base = window.__neoBase && window.__neoBase !== './' ? window.__neoBase : ''
+            putScript(base + 'app.min.js?v=' + cache_version, function () {}, base ? function () {
+                putScript('app.min.js?v=' + cache_version, function () {})
+            } : undefined)
         }
 
         function loadLocalLampa(){

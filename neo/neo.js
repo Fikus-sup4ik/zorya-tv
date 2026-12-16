@@ -1956,6 +1956,76 @@
   }
   window.zoryaIntent = runIntent;
 
+  /* ---------------------------------------- TorrServer over http on the https site */
+
+  // A page from https may not reach http://192.168…:8090 (the browser blocks it), so the site moves
+  // to its http mirror (index.html). That used to happen only on the next start: a TorrServer typed
+  // in stayed red until then. Now the move happens as soon as such an address is saved.
+  function watchTorrServerHttp() {
+    var hosts = { 'zorya-tv.pages.dev': 1, 'fikus-sup4ik.github.io': 1 };
+    if (location.protocol !== 'https:' || !hosts[location.hostname] || window.__TAURI_INTERNALS__) return;
+    var moving = false;
+    Lampa.Storage.listener.follow('change', function (e) {
+      if (moving || (e.name !== 'torrserver_url' && e.name !== 'torrserver_url_two')) return;
+      var v = String(e.value || '').replace(/^\s+|\s+$/g, '');
+      if (!v || /^https:/i.test(v)) return;
+      try { if (localStorage.getItem('zorya_http_stay') === '1') return; localStorage.removeItem('zorya_http_last'); } catch (err) { return; }
+      moving = true;
+      Lampa.Noty.show('TorrServer работает по http — Зоря переходит на http-адрес, настройки сохранятся');
+      setTimeout(function () { location.reload(); }, 1500);
+    });
+  }
+
+  /* ------------------------------------ first screen: its requests start with the page */
+
+  // index.html starts the first screen's requests (the TMDB/CUB addresses Lampa asked for last
+  // time) at the very beginning, while the scripts still load. Here Lampa's own $.ajax call for
+  // such an address takes that response (once) instead of asking again; on any failure the
+  // normal request runs. The list is recorded on every start, so it follows the user's settings.
+  function watchFirstScreen() {
+    if (!window.$ || !$.ajax || $.ajax.__neo) return;
+    var orig = $.ajax;
+    var API = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/3\//i; // TMDB catalogue only (also via proxies), never metrics or ads
+    var rec = [];
+    var recording = true;
+    function save() {
+      if (!recording) return;
+      recording = false;
+      try { if (rec.length) localStorage.setItem('neo_prefetch', JSON.stringify({ t: Date.now(), urls: rec.slice(0, 6) })); } catch (e) {}
+    }
+    var wrapped = function (url, opts) {
+      var o = typeof url === 'object' ? url : opts;
+      var u = typeof url === 'string' ? url : o && o.url;
+      var get = o && !o.data && (!o.type || /^get$/i.test(o.type)) && (o.dataType || 'json') === 'json';
+      if (get && typeof u === 'string' && API.test(u)) {
+        if (recording && rec.length < 6 && rec.indexOf(u) < 0) rec.push(u);
+        var pre = window.__neoPre && window.__neoPre[u];
+        if (pre && Date.now() - (window.__neoPreAt || 0) < 20000) {
+          delete window.__neoPre[u];
+          var self = this, args = arguments;
+          pre.then(function (text) { return JSON.parse(text); }).then(function (data) {
+            setTimeout(function () {
+              if (o.success) o.success.call(o.context || o, data, 'success', null);
+              if (o.complete) o.complete.call(o.context || o, null, 'success');
+            }, 0);
+          }, function () { orig.apply(self, args); });
+          return { abort: function () {}, readyState: 1 };
+        }
+      }
+      return orig.apply(this, arguments);
+    };
+    wrapped.__neo = true;
+    $.ajax = wrapped;
+    // the first screen's rows: what is asked until its cards are up (and a moment after), at most 8 s
+    var tries = 0;
+    var poll = setInterval(function () {
+      if (document.querySelector('.activity--active .card') || ++tries > 40) {
+        clearInterval(poll);
+        setTimeout(save, 1500);
+      }
+    }, 200);
+  }
+
   function start() {
     refreshNN();
     hookImages();
@@ -1972,6 +2042,8 @@
     watchPlayerForDownloads();
     watchPlayerForResume();
     watchTorrentsForDownloads();
+    watchTorrServerHttp();
+    watchFirstScreen();
     applyTurbo();
     applyLook();
     watchCards();
