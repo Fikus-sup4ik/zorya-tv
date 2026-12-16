@@ -814,14 +814,54 @@
       items: [{ title: 'Остаться' }, { title: 'Выйти', neo_exit: true }],
       onSelect: function (a) {
         exitOpen = false;
-        if (a.neo_exit && window.neoNativeExit()) return;
         Lampa.Controller.toggle(back);
+        if (a.neo_exit) window.neoNativeExit();
       },
       onBack: function () {
         exitOpen = false;
         Lampa.Controller.toggle(back);
       }
     });
+    return true;
+  };
+
+  // A launch from the TV's icon while Зоря is still in memory (after «Выйти» or the Home button)
+  // is a real start, not a return to where it was left: every window and screen is closed, the
+  // start page is built anew and its lists are requested again, behind the same splash as a
+  // first start. Only Android's WebView start and the reading of the scripts are skipped.
+  window.zoryaFreshStart = function () {
+    if (!window.Lampa || !Lampa.Activity || !Lampa.Activity.all) return false;
+    try { if (Lampa.Player && Lampa.Player.opened && Lampa.Player.opened()) Lampa.Player.close(); } catch (e) {}
+    try { if (Lampa.Select && Lampa.Select.close) Lampa.Select.close(); } catch (e) {}
+    try { if (Lampa.Modal && Lampa.Modal.close) Lampa.Modal.close(); } catch (e) {}
+    exitOpen = false;
+    document.body.classList.remove('settings--open', 'selectbox--open');
+    var tpl = window.__neoBootTpl;
+    var boot = null;
+    if (tpl && !document.getElementById('neo-boot')) {
+      boot = tpl.cloneNode(true);
+      document.body.appendChild(boot);
+    }
+    var list = Lampa.Activity.all();
+    list.slice().forEach(function (item) {
+      try {
+        if (item.activity) item.activity.destroy();
+        Lampa.Listener.send('activity', { component: item.component, type: 'destroy', object: item });
+      } catch (e) {}
+    });
+    list.length = 0;
+    Lampa.Activity.last();
+    if (!boot) return true;
+    var started = Date.now();
+    var timer = setInterval(function () {
+      var act = document.querySelector('.activity--active');
+      var done = act && !/activity--load/.test(act.className) && act.querySelector('.card, .full-start, .empty');
+      if (done || Date.now() - started > 8000) {
+        clearInterval(timer);
+        boot.classList.add('nb-hide');
+        setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
+      }
+    }, 60);
     return true;
   };
 
@@ -2090,6 +2130,8 @@
   (function bootScreen() {
     var boot = document.getElementById('neo-boot');
     if (!boot) return;
+    // the same splash again for a start from the icon while Зоря is in memory (zoryaFreshStart)
+    window.__neoBootTpl = boot.cloneNode(true);
     var label = boot.querySelector('.nb-status');
     var started = Date.now();
     var last = '';
