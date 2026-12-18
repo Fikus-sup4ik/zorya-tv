@@ -1111,9 +1111,14 @@
   // API is given to Lampa, backed by Android itself (NeoNative.voiceStart: Google's voice screen,
   // or Android's recognition service). Lampa's own keyboard code stays as it is.
   (function voiceBridge() {
-    if (window.SpeechRecognition || window.webkitSpeechRecognition) return;
     // Android only; the bridge itself is looked up when the microphone is pressed (it may come a moment later)
     if (!/Android/i.test(navigator.userAgent)) return;
+    // Inside the Зоря app the bridge always replaces the browser's own recognition: some Android
+    // WebViews have a webkitSpeechRecognition that exists but never answers (nothing happened on
+    // the microphone). Elsewhere (the site in Chrome) the browser's own one is kept when it is there.
+    var inApp = !!(window.NeoNative || window.__TAURI_INTERNALS__ || location.hostname === 'tauri.localhost' ||
+      /; wv\)/.test(navigator.userAgent));
+    if (!inApp && (window.SpeechRecognition || window.webkitSpeechRecognition)) return;
     var active = null, stopTimer = null;
     function noty(t) { try { if (window.Lampa && Lampa.Noty) Lampa.Noty.show(t); } catch (e) {} }
     function mode() { try { return Lampa.Storage.get('neo_voice', 'auto') === 'offline' ? 'offline' : 'auto'; } catch (e) { return 'auto'; } }
@@ -1190,7 +1195,9 @@
         Lampa.Search.open({ input: String(text) });
       } catch (e) {}
     };
-    window.SpeechRecognition = window.webkitSpeechRecognition = Rec;
+    ['SpeechRecognition', 'webkitSpeechRecognition'].forEach(function (k) {
+      try { Object.defineProperty(window, k, { value: Rec, writable: true, configurable: true }); } catch (e) { try { window[k] = Rec; } catch (e2) {} }
+    });
   })();
 
   function refreshNN() {
