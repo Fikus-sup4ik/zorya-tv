@@ -737,8 +737,23 @@
     return v;
   }
 
-  window.neoExternalPlayer = function (data) {
+  // Torrents have a player of their own (Lampa's «player_torrent» lists only players of its own
+  // Android app, which are not here): «Как для фильмов» follows «Тип плеера».
+  function torrentPlayerChoices() {
+    var v = { same: 'Как для фильмов' };
+    var base = playerChoices();
+    Object.keys(base).forEach(function (k) { v[k] = base[k]; });
+    var cur = Lampa.Storage.get('neo_player_torrent', 'same');
+    if (cur && !v[cur]) Lampa.Storage.set('neo_player_torrent', 'same');
+    return v;
+  }
+
+  window.neoExternalPlayer = function (data, need) {
     var pkg = Lampa.Storage.get('neo_player', 'inner');
+    if (need === 'torrent') {
+      var tp = Lampa.Storage.get('neo_player_torrent', 'same');
+      if (tp && tp !== 'same') pkg = tp;
+    }
     if (!pkg || pkg === 'inner' || !NN || !NN.playExternal || !data || typeof data.url !== 'string') return false;
     // DDD and Just built into Зоря: always there
     if (pkg === 'builtin.ddd' || pkg === 'builtin.just') {
@@ -1088,6 +1103,57 @@
   // The Android bridge can appear a moment after this script runs: looked up again when used.
   var NN = window.NeoNative;
   var canDownload = !!(NN && NN.dlAdd);
+
+  /* ------------------------------------------------------------ voice input (Android) */
+
+  // Android's WebView has no speech recognition (no webkitSpeechRecognition), so Lampa's keyboard
+  // showed no microphone and the search stayed silent on TV boxes. In the Android app the same
+  // API is given to Lampa, backed by Android itself (NeoNative.voiceStart: Google's voice screen,
+  // or Android's recognition service). Lampa's own keyboard code stays as it is.
+  (function voiceBridge() {
+    if (window.SpeechRecognition || window.webkitSpeechRecognition) return;
+    if (!/Android/i.test(navigator.userAgent) || !(window.NeoNative || window.__TAURI_INTERNALS__)) return;
+    var active = null;
+    function Rec() { this.lang = ''; this.continuous = false; this.record = false; this._l = {}; }
+    Rec.prototype.addEventListener = function (t, f) { (this._l[t] = this._l[t] || []).push(f); };
+    Rec.prototype.removeEventListener = function (t, f) { this._l[t] = (this._l[t] || []).filter(function (g) { return g !== f; }); };
+    Rec.prototype._emit = function (t, e) {
+      e = e || {};
+      (this._l[t] || []).slice().forEach(function (f) { try { f(e); } catch (x) {} });
+      if (typeof this['on' + t] === 'function') { try { this['on' + t](e); } catch (x) {} }
+    };
+    Rec.prototype.start = function () {
+      var n = window.NeoNative;
+      var r = n && n.voiceStart ? String(n.voiceStart(String(this.lang || ''))) : 'none';
+      if (r !== 'ok') {
+        if (window.Lampa && Lampa.Noty) Lampa.Noty.show('На этом устройстве нет распознавания речи (нужно приложение Google). Наберите название с клавиатуры');
+        return;
+      }
+      if (active && active !== this) active._emit('end');
+      active = this;
+      this._emit('start');
+    };
+    Rec.prototype.stop = function () {
+      if (active !== this) return;
+      active = null;
+      this._emit('end');
+    };
+    Rec.prototype.abort = Rec.prototype.stop;
+    // Android → page: the words heard (or null with the reason)
+    window.neoVoiceResult = function (text, err) {
+      var r = active;
+      active = null;
+      if (r) {
+        if (text) r._emit('result', { resultIndex: 0, results: [[{ transcript: String(text), confidence: 1 }]] });
+        else if (err && err !== 'cancel') {
+          r._emit('error', { error: err === 'not-allowed' ? 'not-allowed' : 'no-speech' });
+          if (err !== 'not-allowed' && window.Lampa && Lampa.Noty) Lampa.Noty.show('Не удалось разобрать речь — попробуйте ещё раз');
+        }
+        r._emit('end');
+      }
+    };
+    window.SpeechRecognition = window.webkitSpeechRecognition = Rec;
+  })();
 
   function refreshNN() {
     NN = window.NeoNative;
@@ -1612,14 +1678,16 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
+      // both are shown first in Settings → Плеер; each is prepended, so the torrent one goes in before
+      ['neo_player_torrent', 'select', null, 'same', 'Плеер для торрентов', 'Чем открывать торренты (TorrServer): как для фильмов или свой плеер — DDD, Just Player, Just+, плеер Lampa или «Плеер Android»'],
       ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, DDD Player и Just Player (встроены в Зорю, ничего ставить не нужно), Just+ (уже в Зоре, ставится одним нажатием) или «Плеер Android»'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
 
     if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_downloads'; });
-    if (NN && NN.playersList) params.forEach(function (p) { if (p[0] === 'neo_player') p[2] = playerChoices(); });
-    else params = params.filter(function (p) { return p[0] !== 'neo_player'; });
+    if (NN && NN.playersList) params.forEach(function (p) { if (p[0] === 'neo_player') p[2] = playerChoices(); else if (p[0] === 'neo_player_torrent') p[2] = torrentPlayerChoices(); });
+    else params = params.filter(function (p) { return p[0] !== 'neo_player' && p[0] !== 'neo_player_torrent'; });
     if (NN && NN.iconGet) Lampa.Storage.set('neo_app_icon', NN.iconGet() || 'zorya');
     if (NN && NN.iconSet) params.push(['neo_app_icon', 'select', ICON_CHOICES, (NN.iconGet && NN.iconGet()) || 'zorya', 'Иконка приложения',
       'Как Зоря выглядит на главном экране телевизора или телефона']);
@@ -1628,8 +1696,8 @@
       var param = { name: p[0], type: p[1], default: p[3] };
       if (p[2]) param.values = p[2];
       A.addParam({
-        component: p[0] === 'neo_player' ? 'player' : 'neo',
-        prepend: p[0] === 'neo_player',
+        component: p[0] === 'neo_player' || p[0] === 'neo_player_torrent' ? 'player' : 'neo',
+        prepend: p[0] === 'neo_player' || p[0] === 'neo_player_torrent',
         param: param,
         field: { name: p[4], description: p[5] },
         onChange: function () {
@@ -1639,7 +1707,7 @@
           else if (p[0] === 'neo_local_bookmarks') { if (on('neo_local_bookmarks')) moveBookmarksHere(); else Lampa.Favorite.read && Lampa.Favorite.read(); }
           else if (p[0] === 'neo_downloads') Lampa.Noty.show('Перезапустите Зоря ТВ, чтобы изменение применилось');
           else if (p[0] === 'neo_sleep') armSleep();
-          else if (p[0] === 'neo_player') { var pk = field('neo_player'); if (PLAYER_PKGS[pk] && !playerInstalled(pk)) installPlayer(pk); }
+          else if (p[0] === 'neo_player' || p[0] === 'neo_player_torrent') { var pk = field(p[0]); if (PLAYER_PKGS[pk] && !playerInstalled(pk)) installPlayer(pk); }
           else if (p[0] === 'neo_random') addMenuItem();
           else if (p[0] === 'neo_turbo') { applyTurbo(); applyLook(); }
           else applyLook();
