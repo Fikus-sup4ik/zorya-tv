@@ -1112,7 +1112,8 @@
   // or Android's recognition service). Lampa's own keyboard code stays as it is.
   (function voiceBridge() {
     if (window.SpeechRecognition || window.webkitSpeechRecognition) return;
-    if (!/Android/i.test(navigator.userAgent) || !(window.NeoNative || window.__TAURI_INTERNALS__)) return;
+    // Android only; the bridge itself is looked up when the microphone is pressed (it may come a moment later)
+    if (!/Android/i.test(navigator.userAgent)) return;
     var active = null;
     function Rec() { this.lang = ''; this.continuous = false; this.record = false; this._l = {}; }
     Rec.prototype.addEventListener = function (t, f) { (this._l[t] = this._l[t] || []).push(f); };
@@ -1124,7 +1125,8 @@
     };
     Rec.prototype.start = function () {
       var n = window.NeoNative;
-      var r = n && n.voiceStart ? String(n.voiceStart(String(this.lang || ''))) : 'none';
+      var r = 'none';
+      try { r = n && n.voiceStart ? String(n.voiceStart(String(this.lang || ''))) : 'none'; } catch (e) { r = 'none'; }
       if (r !== 'ok') {
         if (window.Lampa && Lampa.Noty) Lampa.Noty.show('На этом устройстве нет распознавания речи (нужно приложение Google). Наберите название с клавиатуры');
         return;
@@ -1147,7 +1149,10 @@
         if (text) r._emit('result', { resultIndex: 0, results: [[{ transcript: String(text), confidence: 1 }]] });
         else if (err && err !== 'cancel') {
           r._emit('error', { error: err === 'not-allowed' ? 'not-allowed' : 'no-speech' });
-          if (err !== 'not-allowed' && window.Lampa && Lampa.Noty) Lampa.Noty.show('Не удалось разобрать речь — попробуйте ещё раз');
+          if (window.Lampa && Lampa.Noty) {
+            if (err === 'unavailable') Lampa.Noty.show('Голосовой поиск Google на этом устройстве не отвечает. Наберите название с клавиатуры');
+            else if (err !== 'not-allowed') Lampa.Noty.show('Не удалось разобрать речь — попробуйте ещё раз');
+          }
         }
         r._emit('end');
       }
