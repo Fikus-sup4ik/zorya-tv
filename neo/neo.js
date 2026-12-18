@@ -1114,7 +1114,15 @@
     if (window.SpeechRecognition || window.webkitSpeechRecognition) return;
     // Android only; the bridge itself is looked up when the microphone is pressed (it may come a moment later)
     if (!/Android/i.test(navigator.userAgent)) return;
-    var active = null;
+    var active = null, stopTimer = null;
+    function noty(t) { try { if (window.Lampa && Lampa.Noty) Lampa.Noty.show(t); } catch (e) {} }
+    function mode() { try { return Lampa.Storage.get('neo_voice', 'auto') === 'offline' ? 'offline' : 'auto'; } catch (e) { return 'auto'; } }
+    function lang() { try { return String(Lampa.Storage.get('language', 'ru') || 'ru'); } catch (e) { return 'ru'; } }
+    // tells Android the settings, also for the microphone button on the remote
+    window.neoVoiceConfig = function () {
+      var n = window.NeoNative;
+      try { if (n && n.voiceConfig) n.voiceConfig(mode(), lang()); } catch (e) {}
+    };
     function Rec() { this.lang = ''; this.continuous = false; this.record = false; this._l = {}; }
     Rec.prototype.addEventListener = function (t, f) { (this._l[t] = this._l[t] || []).push(f); };
     Rec.prototype.removeEventListener = function (t, f) { this._l[t] = (this._l[t] || []).filter(function (g) { return g !== f; }); };
@@ -1126,36 +1134,61 @@
     Rec.prototype.start = function () {
       var n = window.NeoNative;
       var r = 'none';
-      try { r = n && n.voiceStart ? String(n.voiceStart(String(this.lang || ''))) : 'none'; } catch (e) { r = 'none'; }
-      if (r !== 'ok') {
-        if (window.Lampa && Lampa.Noty) Lampa.Noty.show('На этом устройстве нет распознавания речи (нужно приложение Google). Наберите название с клавиатуры');
-        return;
-      }
+      try {
+        if (n && n.voiceStart2) r = String(n.voiceStart2(String(this.lang || lang()), mode()));
+        else if (n && n.voiceStart) r = String(n.voiceStart(String(this.lang || '')));
+      } catch (e) { r = 'none'; }
+      if (r !== 'ok') { noty('Голосовой ввод здесь недоступен. Наберите название с клавиатуры'); return; }
       if (active && active !== this) active._emit('end');
       active = this;
       this._emit('start');
     };
+    // pressed again while listening: Android stops and gives back what it heard
     Rec.prototype.stop = function () {
       if (active !== this) return;
-      active = null;
-      this._emit('end');
+      var n = window.NeoNative, self = this;
+      try { if (n && n.voiceStop) n.voiceStop(); } catch (e) {}
+      clearTimeout(stopTimer);
+      stopTimer = setTimeout(function () { if (active === self) { active = null; self._emit('end'); } }, 4000);
     };
     Rec.prototype.abort = Rec.prototype.stop;
+
+    var MESSAGES = {
+      'unavailable': 'Голосовой поиск Google на этом устройстве не отвечает. Включите «Голосовой ввод: встроенный» в настройках Зоря ТВ',
+      'no-speech': 'Не удалось разобрать речь — попробуйте ещё раз, ближе к микрофону',
+      'silent-mic': 'Микрофон молчит: Android не передаёт звук. На пульте зажмите кнопку микрофона и говорите, пока она нажата, или подключите другой микрофон',
+      'no-mic': 'Не удалось включить микрофон: его нет или он занят другим приложением',
+      'download-failed': 'Не удалось скачать голосовой модуль. Проверьте интернет и попробуйте ещё раз',
+      'no-space': 'Не хватает места для голосового модуля (нужно около 300 МБ)',
+      'error': 'Голосовой ввод не сработал — попробуйте ещё раз'
+    };
+    function explain(err) { if (err && err !== 'cancel' && err !== 'not-allowed') noty(MESSAGES[err] || MESSAGES.error); }
+
+    // Android → page: progress of Зоря's own recognition
+    window.neoVoiceEvent = function (name, value) {
+      if (name === 'download') noty('Загружаю голосовой модуль (один раз): ' + (value | 0) + '%');
+      else if (name === 'prepare') noty('Готовлю распознавание речи…');
+      else if (name === 'listen') noty('Говорите…');
+    };
     // Android → page: the words heard (or null with the reason)
     window.neoVoiceResult = function (text, err) {
       var r = active;
       active = null;
+      clearTimeout(stopTimer);
       if (r) {
         if (text) r._emit('result', { resultIndex: 0, results: [[{ transcript: String(text), confidence: 1 }]] });
-        else if (err && err !== 'cancel') {
-          r._emit('error', { error: err === 'not-allowed' ? 'not-allowed' : 'no-speech' });
-          if (window.Lampa && Lampa.Noty) {
-            if (err === 'unavailable') Lampa.Noty.show('Голосовой поиск Google на этом устройстве не отвечает. Наберите название с клавиатуры');
-            else if (err !== 'not-allowed') Lampa.Noty.show('Не удалось разобрать речь — попробуйте ещё раз');
-          }
-        }
+        else if (err && err !== 'cancel') r._emit('error', { error: err === 'not-allowed' ? 'not-allowed' : 'no-speech' });
         r._emit('end');
-      }
+      } else if (text) window.neoVoiceKeyResult(text, '');
+      if (!text) explain(err);
+    };
+    // the microphone button on the remote: what was said is searched
+    window.neoVoiceKeyResult = function (text, err) {
+      if (!text) { explain(err); return; }
+      try {
+        if (document.body.classList.contains('search--open') && Lampa.Controller.enabled().name === 'search') Lampa.Controller.back();
+        Lampa.Search.open({ input: String(text) });
+      } catch (e) {}
     };
     window.SpeechRecognition = window.webkitSpeechRecognition = Rec;
   })();
@@ -1684,13 +1717,16 @@
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
       // both are shown first in Settings → Плеер; each is prepended, so the torrent one goes in before
+      ['neo_voice', 'select', { auto: 'Авто: Google, если работает, иначе встроенный', offline: 'Встроенный (без Google, работает на любой приставке)' }, 'auto',
+        'Голосовой ввод', 'Чем распознавать речь для поиска. Встроенный один раз скачивает голосовой модуль (40–80 МБ) и работает без сервисов Google'],
       ['neo_player_torrent', 'select', null, 'same', 'Плеер для торрентов', 'Чем открывать торренты (TorrServer): как для фильмов или свой плеер — DDD, Just Player, Just+, плеер Lampa или «Плеер Android»'],
       ['neo_player', 'select', null, 'inner', 'Тип плеера', 'Чем открывать фильмы: плеер Lampa, DDD Player и Just Player (встроены в Зорю, ничего ставить не нужно), Just+ (уже в Зоре, ставится одним нажатием) или «Плеер Android»'],
       ['neo_sleep', 'select', { 0: 'Выключен', 15: '15 минут', 30: '30 минут', 60: '1 час', 90: '1,5 часа', 120: '2 часа' }, '0',
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
 
-    if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_downloads'; });
+    if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_downloads' && p[0] !== 'neo_voice'; });
+    if (window.neoVoiceConfig) window.neoVoiceConfig();
     if (NN && NN.playersList) params.forEach(function (p) { if (p[0] === 'neo_player') p[2] = playerChoices(); else if (p[0] === 'neo_player_torrent') p[2] = torrentPlayerChoices(); });
     else params = params.filter(function (p) { return p[0] !== 'neo_player' && p[0] !== 'neo_player_torrent'; });
     if (NN && NN.iconGet) Lampa.Storage.set('neo_app_icon', NN.iconGet() || 'zorya');
@@ -1712,6 +1748,7 @@
           else if (p[0] === 'neo_local_bookmarks') { if (on('neo_local_bookmarks')) moveBookmarksHere(); else Lampa.Favorite.read && Lampa.Favorite.read(); }
           else if (p[0] === 'neo_downloads') Lampa.Noty.show('Перезапустите Зоря ТВ, чтобы изменение применилось');
           else if (p[0] === 'neo_sleep') armSleep();
+          else if (p[0] === 'neo_voice') { if (window.neoVoiceConfig) window.neoVoiceConfig(); }
           else if (p[0] === 'neo_player' || p[0] === 'neo_player_torrent') { var pk = field(p[0]); if (PLAYER_PKGS[pk] && !playerInstalled(pk)) installPlayer(pk); }
           else if (p[0] === 'neo_random') addMenuItem();
           else if (p[0] === 'neo_turbo') { applyTurbo(); applyLook(); }
