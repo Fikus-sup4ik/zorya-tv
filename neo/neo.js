@@ -1102,7 +1102,7 @@
   // (long press) or for a whole torrent; listed in «Загрузки» in the menu.
   // The Android bridge can appear a moment after this script runs: looked up again when used.
   var NN = window.NeoNative;
-  var canDownload = !!(NN && NN.dlAdd);
+  var canDownload = false;
 
   /* ------------------------------------------------------------ voice input (Android) */
 
@@ -1200,11 +1200,48 @@
     });
   })();
 
+  // Downloads: the Android app's bridge, or on the computer (Windows) the app's small server on
+  // 127.0.0.1 (window.__neoDlBase), which answers like the bridge. Phones, tablets and computers
+  // only: on TVs and TV boxes there are no downloads.
+  var DL = null;
+  var isTv = null;
+  function desktopDl() {
+    var base = window.__neoDlBase;
+    if (!base || !/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]+\/$/.test(base)) return null;
+    if (desktopDl.obj) return desktopDl.obj;
+    function req(method, path, body) {
+      try {
+        var x = new XMLHttpRequest();
+        x.open(method, base + path, false);
+        if (body) x.setRequestHeader('Content-Type', 'text/plain');
+        x.send(body || null);
+        return x.status === 200 ? x.responseText : '';
+      } catch (e) { return ''; }
+    }
+    var q = function (id) { return '?id=' + encodeURIComponent(id); };
+    desktopDl.obj = {
+      dlAdd: function (json) { return req('POST', 'add', json); },
+      dlList: function () { return req('GET', 'list') || '[]'; },
+      dlRemove: function (id) { req('GET', 'remove' + q(id)); },
+      dlPause: function (id) { req('GET', 'pause' + q(id)); },
+      dlResume: function (id) { req('GET', 'resume' + q(id)); },
+      dlFree: function () { return req('GET', 'free') || '0'; },
+      dlOpen: function (id) { return req('GET', 'open' + q(id)) === '1'; },
+      dlPlayUrl: function (id) {
+        var d = null;
+        try { d = JSON.parse(req('GET', 'list') || '[]').filter(function (x) { return x.id === id; })[0]; } catch (e) {}
+        return d ? base + 'file/' + id + '.' + (d.ext || 'mp4') : '';
+      }
+    };
+    return desktopDl.obj;
+  }
+
   function refreshNN() {
     NN = window.NeoNative;
-    // Downloads are still being finished: off unless «Загрузки (в разработке)» is switched on.
-    var want = Lampa.Storage.get('neo_downloads', false);
-    canDownload = !!(NN && NN.dlAdd) && (want === true || want === 'true');
+    DL = NN && NN.dlAdd ? NN : desktopDl();
+    if (isTv === null && NN) { try { isTv = NN.isTv ? !!NN.isTv() : null; } catch (e) {} }
+    var want = Lampa.Storage.get('neo_downloads', true);
+    canDownload = !!DL && isTv !== true && want !== false && want !== 'false';
     return canDownload;
   }
   var ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
@@ -1215,7 +1252,7 @@
   }
 
   function dlItems() {
-    try { return JSON.parse(NN.dlList()) || []; } catch (e) { return []; }
+    try { return JSON.parse(DL.dlList()) || []; } catch (e) { return []; }
   }
 
   function cleanCard(card) {
@@ -1228,11 +1265,11 @@
   }
 
   function startDownload(url, title, subtitle, card) {
-    if (!canDownload) return Lampa.Noty.show('Загрузка доступна в приложении Зоря ТВ для Android');
+    if (!canDownload) return Lampa.Noty.show('Загрузка доступна в приложении Зоря ТВ на телефоне, планшете и компьютере');
     if (!url || !/^https?:/i.test(url)) return Lampa.Noty.show('Это видео нельзя скачать: нет прямой ссылки');
     if (/\.m3u8(\?|$)|\/hls\/|\.mpd(\?|$)/i.test(url)) return Lampa.Noty.show('Это потоковое видео (HLS), его нельзя сохранить файлом. Выберите другой источник, MP4 или торрент');
     url = url.replace('&preload', '&play');
-    var id = NN.dlAdd(JSON.stringify({ url: url, title: title || 'Видео', subtitle: subtitle || '', card: cleanCard(card) }));
+    var id = DL.dlAdd(JSON.stringify({ url: url, title: title || 'Видео', subtitle: subtitle || '', card: cleanCard(card) }));
     if (!id) return Lampa.Noty.show('Не удалось начать загрузку');
     Lampa.Noty.show('Ваша Зоря завантажує «' + (title || 'видео') + '». Смотрите в «Загрузках», даже без интернета');
   }
@@ -1248,7 +1285,7 @@
   }
 
   function playDownload(d) {
-    var url = NN.dlPlayUrl(d.id);
+    var url = DL.dlPlayUrl(d.id);
     if (!url) return Lampa.Noty.show('Файл не найден');
     Lampa.Player.play({ url: url, title: d.title + (d.subtitle ? ' · ' + d.subtitle : ''), card: d.card && d.card.id ? d.card : undefined });
     Lampa.Player.playlist([{ url: url, title: d.title }]);
@@ -1262,7 +1299,7 @@
     if (fromSelf !== true && now !== 'select') dlBack = now;
     var back = dlBack;
     var list = dlItems().sort(function (a, b) { return (b.added || 0) - (a.added || 0); });
-    var free = parseInt(NN.dlFree(), 10);
+    var free = parseInt(DL.dlFree(), 10);
     var items = list.map(function (d) {
       return { title: d.title + (d.subtitle ? ' · ' + d.subtitle : ''), subtitle: statusText(d), d: d };
     });
@@ -1292,10 +1329,10 @@
       onBack: function () { openDownloads(true); },
       onSelect: function (a) {
         if (a.play) { Lampa.Controller.toggle(back); return playDownload(d); }
-        if (a.ext) { NN.dlOpen(d.id); return Lampa.Controller.toggle(back); }
-        if (a.pause) NN.dlPause(d.id);
-        if (a.resume) NN.dlResume(d.id);
-        if (a.remove) NN.dlRemove(d.id);
+        if (a.ext) { DL.dlOpen(d.id); return Lampa.Controller.toggle(back); }
+        if (a.pause) DL.dlPause(d.id);
+        if (a.resume) DL.dlResume(d.id);
+        if (a.remove) DL.dlRemove(d.id);
         setTimeout(function () { openDownloads(true); }, 200);
       }
     });
@@ -1377,9 +1414,9 @@
       if (/(\bukr\b|\bua\b|укр|україн|украин)/i.test(t)) tags.push(['ua', 'UA озвучка']);
       if (/(2160p|\b4k\b|uhd)/i.test(t)) tags.push(['k4', '4K']);
       if (/(dolby ?vision|\bdv\b|\bhdr10?\+?\b|\bhdr\b)/i.test(t)) tags.push(['hdr', 'HDR']);
-      if (dlArmed() && NN) {
+      if (dlArmed() && DL) {
         var size = parseFloat(e.element.Size || e.element.size || 0);
-        var free = parseInt(NN.dlFree(), 10);
+        var free = parseInt(DL.dlFree(), 10);
         if (size > 0 && free > 0 && size > free - 200 * 1048576) tags.push(['slow', 'Не поместится: ' + gb(size)]);
         else if (size > 0 && size <= 6 * 1073741824 && /1080p/i.test(t)) tags.push(['fit', 'Компактный: ' + gb(size)]);
       }
@@ -1492,7 +1529,7 @@
     btn.on('hover:enter', function () {
       hookPlayerForDownloads();
       dlMode = { card: movie, until: Date.now() + 15 * 60 * 1000 };
-      var free = parseInt(NN.dlFree(), 10);
+      var free = parseInt(DL.dlFree(), 10);
       Lampa.Noty.show('Выберите источник и файл — Зоря скачает его, а не включит. Свободно ' + gb(free) + ': берите 1080p на 2–6 ГБ, а не 4K');
       chooseDownloadSource(body);
     });
@@ -1722,7 +1759,7 @@
       ['neo_smart_history', 'trigger', null, true, 'Умная история', 'История сама делится на ряды: сериалы, фильмы, лучшее и частые жанры'],
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
-      ['neo_downloads', 'trigger', null, false, 'Загрузки (в разработке)', 'Скачивание фильмов на устройство. Ещё дорабатывается — включайте только для проверки'],
+      ['neo_downloads', 'trigger', null, true, 'Загрузки', 'Скачивать фильмы и серии на это устройство, чтобы смотреть без интернета: в карточке «Скачать», в плеере ⤓ или долгим нажатием на файл торрента'],
       // both are shown first in Settings → Плеер; each is prepended, so the torrent one goes in before
       ['neo_voice', 'select', { auto: 'Авто: Google, если работает, иначе встроенный', offline: 'Встроенный (без Google, работает на любой приставке)' }, 'auto',
         'Голосовой ввод', 'Чем распознавать речь для поиска. Встроенный один раз скачивает голосовой модуль (40–80 МБ) и работает без сервисов Google'],
@@ -1732,7 +1769,9 @@
         'Таймер сна', 'Остановит воспроизведение через выбранное время']
     ];
 
-    if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_downloads' && p[0] !== 'neo_voice'; });
+    if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_voice'; });
+    // downloads: phones, tablets and the computer app, never on TVs
+    if (!DL || isTv === true) params = params.filter(function (p) { return p[0] !== 'neo_downloads'; });
     if (window.neoVoiceConfig) window.neoVoiceConfig();
     if (NN && NN.playersList) params.forEach(function (p) { if (p[0] === 'neo_player') p[2] = playerChoices(); else if (p[0] === 'neo_player_torrent') p[2] = torrentPlayerChoices(); });
     else params = params.filter(function (p) { return p[0] !== 'neo_player' && p[0] !== 'neo_player_torrent'; });
