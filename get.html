@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зоря ТВ — завантажити</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32x32.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #080B12; color: #E8ECF4; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; justify-content: center; }
+  main { width: 100%; max-width: 640px; padding: 48px 20px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  .lead { color: #9AA3B5; margin: 0 0 28px; }
+  .file { display: flex; align-items: center; gap: 16px; padding: 18px 20px; margin-bottom: 12px; border-radius: 14px; background: #111827; border: 1px solid #1F2937; color: inherit; text-decoration: none; outline: none; }
+  .file:hover, .file:focus { border-color: #F5A524; background: #151E2E; }
+  .file.mine { border-color: #F5A524; }
+  .file b { display: block; font-size: 19px; }
+  .file span { color: #9AA3B5; font-size: 15px; }
+  .file .go { margin-left: auto; font-weight: 600; color: #F5A524; white-space: nowrap; }
+  .tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 99px; background: #F5A524; color: #080B12; font-size: 13px; font-weight: 700; vertical-align: 2px; }
+  .note { color: #9AA3B5; font-size: 15px; margin-top: 24px; }
+  .note a { color: #F5A524; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Зоря ТВ</h1>
+  <p class="lead">Виберіть файл для свого пристрою. Після встановлення Зоря оновлюється сама.</p>
+
+  <a class="file" id="apk" href="https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk" download>
+    <div><b>Android</b><span>Телевізор, приставка, телефон, планшет · APK</span></div>
+    <div class="go">Завантажити</div>
+  </a>
+  <a class="file" id="exe" href="https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe" download>
+    <div><b>Windows</b><span>Комп'ютер і ноутбук · інсталятор exe</span></div>
+    <div class="go">Завантажити</div>
+  </a>
+  <a class="file" id="ipa" href="https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.ipa" download>
+    <div><b>iPhone і iPad</b><span>IPA, ставиться через Sideloadly або AltStore · версія 0.1.0, без автооновлення</span></div>
+    <div class="go">Завантажити</div>
+  </a>
+
+  <p class="note">Інші телевізори (Samsung, LG): відкрийте <a href="./">zorya-tv.pages.dev</a> у браузері телевізора.</p>
+</main>
+<script>
+  // the file for this device first and marked
+  (function () {
+    var ua = navigator.userAgent, id = null;
+    if (/Android|AFT|Fire TV|BRAVIA|GoogleTV/i.test(ua)) id = 'apk';
+    else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) id = 'ipa';
+    else if (/Windows/i.test(ua)) id = 'exe';
+    if (!id) return;
+    var el = document.getElementById(id);
+    el.className += ' mine';
+    el.querySelector('b').insertAdjacentHTML('beforeend', '<i class="tag">Для вас</i>');
+    el.parentNode.insertBefore(el, document.getElementById('apk'));
+    el.focus();
+  })();
+</script>
+</body>
+</html>

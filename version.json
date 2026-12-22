@@ -1,0 +1,6 @@
+{
+  "build": 2026122201,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "e6a6787bc3213ce5d0a73c9d3ad8399991e6398e9a9e70c79b3b4171fd926fb7" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "81581ca8553046df2d5ddaaeeeaa3ae459e56239b1e1ab94aede0b84760af875" },
+  "notes": "Загрузки фильмов, автообновление, микрофон без Google"
+}

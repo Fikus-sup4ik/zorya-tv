@@ -1540,6 +1540,84 @@
     }
   }
 
+  /* ------------------------------------------------------------ auto-update (Android, Windows) */
+
+  // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
+  // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
+  var ZORYA_BUILD = 2026122201;
+  var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
+
+  // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
+  function updater() {
+    if (NN && NN.updateStart) return { kind: 'apk', start: function (u, h) { return NN.updateStart(u, h); },
+      status: function () { return NN.updateStatus(); }, install: function () { return NN.updateInstall(); } };
+    var base = window.__neoDlBase;
+    if (!base || !desktopDl()) return null;
+    function get(path) {
+      try { var x = new XMLHttpRequest(); x.open('GET', base + path, false); x.send(null); return x.status === 200 ? x.responseText : ''; } catch (e) { return ''; }
+    }
+    return { kind: 'exe', start: function (u, h) { return get('update-start?url=' + encodeURIComponent(u) + '&sha=' + encodeURIComponent(h)) === '1'; },
+      status: function () { return get('update-status'); }, install: function () { return get('update-install'); } };
+  }
+
+  var updBusy = false;
+  function checkUpdate(manual) {
+    var up = updater();
+    if (!up || updBusy) { if (manual && !up) Lampa.Noty.show('Обновление доступно в приложении Зоря ТВ для Android и Windows'); return; }
+    if (!manual) {
+      if (!on('neo_autoupdate')) return;
+      var last = parseInt(Lampa.Storage.get('neo_update_checked', '0'), 10) || 0;
+      if (Date.now() - last < 6 * 3600 * 1000) return;
+    }
+    var x = new XMLHttpRequest();
+    x.open('GET', UPDATE_URL + '?t=' + Date.now(), true);
+    x.timeout = 15000;
+    x.onload = function () {
+      var v = null;
+      try { v = JSON.parse(x.responseText); } catch (e) {}
+      if (!v || !v.build) { if (manual) Lampa.Noty.show('Не удалось проверить обновления'); return; }
+      Lampa.Storage.set('neo_update_checked', String(Date.now()));
+      var f = v[up.kind];
+      if (!(v.build > ZORYA_BUILD) || !f || !f.url || !f.sha256) { if (manual) Lampa.Noty.show('У вас последняя версия Зори'); return; }
+      if (!up.start(f.url, f.sha256)) { if (manual) Lampa.Noty.show('Не удалось начать обновление'); return; }
+      updBusy = true;
+      if (manual) Lampa.Noty.show('Загружаю новую версию Зори…');
+      waitUpdate(up, v, manual);
+    };
+    x.onerror = x.ontimeout = function () { if (manual) Lampa.Noty.show('Нет связи с сервером обновлений'); };
+    x.send(null);
+  }
+
+  function waitUpdate(up, v, manual) {
+    var st = {};
+    try { st = JSON.parse(up.status() || '{}'); } catch (e) {}
+    if (st.state === 'loading') return setTimeout(function () { waitUpdate(up, v, manual); }, 2000);
+    updBusy = false;
+    if (st.state === 'ready') return offerUpdate(up, v);
+    if (manual) Lampa.Noty.show('Обновление не загрузилось: ' + (st.error || 'ошибка'));
+  }
+
+  // asked once the download is ready; never in the middle of a film
+  function offerUpdate(up, v) {
+    try { if (Lampa.Player.opened && Lampa.Player.opened()) return setTimeout(function () { offerUpdate(up, v); }, 60000); } catch (e) {}
+    var enabled = Lampa.Controller.enabled().name;
+    Lampa.Select.show({
+      title: 'Новая версия Зори готова',
+      items: [
+        { title: 'Обновить сейчас', subtitle: v.notes || (up.kind === 'apk' ? 'Android спросит подтверждение установки' : 'Зоря закроется на несколько секунд и откроется снова'), go: true },
+        { title: 'Позже', subtitle: 'Спрошу при следующем запуске' }
+      ],
+      onSelect: function (a) {
+        Lampa.Controller.toggle(enabled);
+        if (!a.go) { Lampa.Storage.set('neo_update_checked', '0'); return; }
+        var r = up.install();
+        if (r === 'permission') Lampa.Noty.show('Разрешите Зоре устанавливать приложения — установка начнётся сама');
+        else if (r !== 'ok') Lampa.Noty.show('Не удалось запустить установку');
+      },
+      onBack: function () { Lampa.Controller.toggle(enabled); Lampa.Storage.set('neo_update_checked', '0'); }
+    });
+  }
+
   /* ------------------------------------------------------------ app icon (Android) */
 
   var ICON_CHOICES = { zorya: 'Зоря (звичайна)', dawn: 'Світанок', ocean: 'Море', ukraine: 'Україна', black: 'Чорна' };
@@ -1759,6 +1837,8 @@
       ['neo_smart_history', 'trigger', null, true, 'Умная история', 'История сама делится на ряды: сериалы, фильмы, лучшее и частые жанры'],
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
+      ['neo_autoupdate', 'trigger', null, true, 'Автообновление',
+        'Зоря сама скачивает новую версию и предлагает установить. Включите, чтобы проверить сейчас. Сборка ' + ZORYA_BUILD],
       ['neo_downloads', 'trigger', null, true, 'Загрузки', 'Скачивать фильмы и серии на это устройство, чтобы смотреть без интернета: в карточке «Скачать», в плеере ⤓ или долгим нажатием на файл торрента'],
       // both are shown first in Settings → Плеер; each is prepended, so the torrent one goes in before
       ['neo_voice', 'select', { auto: 'Авто: Google, если работает, иначе встроенный', offline: 'Встроенный (без Google, работает на любой приставке)' }, 'auto',
@@ -1770,6 +1850,7 @@
     ];
 
     if (!window.NeoNative) params = params.filter(function (p) { return p[0] !== 'neo_voice'; });
+    if (!updater()) params = params.filter(function (p) { return p[0] !== 'neo_autoupdate'; });
     // downloads: phones, tablets and the computer app, never on TVs
     if (!DL || isTv === true) params = params.filter(function (p) { return p[0] !== 'neo_downloads'; });
     if (window.neoVoiceConfig) window.neoVoiceConfig();
@@ -1794,6 +1875,7 @@
           else if (p[0] === 'neo_local_bookmarks') { if (on('neo_local_bookmarks')) moveBookmarksHere(); else Lampa.Favorite.read && Lampa.Favorite.read(); }
           else if (p[0] === 'neo_downloads') Lampa.Noty.show('Перезапустите Зоря ТВ, чтобы изменение применилось');
           else if (p[0] === 'neo_sleep') armSleep();
+          else if (p[0] === 'neo_autoupdate') { if (on('neo_autoupdate')) checkUpdate(true); }
           else if (p[0] === 'neo_voice') { if (window.neoVoiceConfig) window.neoVoiceConfig(); }
           else if (p[0] === 'neo_player' || p[0] === 'neo_player_torrent') { var pk = field(p[0]); if (PLAYER_PKGS[pk] && !playerInstalled(pk)) installPlayer(pk); }
           else if (p[0] === 'neo_random') addMenuItem();
@@ -2250,6 +2332,9 @@
     watchTorrentsForDownloads();
     watchTorrServerHttp();
     watchFirstScreen();
+    // new version: a check a little after the start and then every 6 hours
+    setTimeout(function () { checkUpdate(false); }, 30000);
+    setInterval(function () { checkUpdate(false); }, 6 * 3600 * 1000 + 60000);
     applyTurbo();
     applyLook();
     watchCards();
