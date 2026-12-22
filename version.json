@@ -1,6 +1,6 @@
 {
-  "build": 2026122202,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "4c06c4e7cd2fe1fcb4529fc8f0e680d4f3bbd7359c03d8809c242e35e9ba9889" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "bccf886181248de85a672c943e7de8d20654c711ab87b94c397b39de9f3721d1" },
-  "notes": "«Скачать» теперь сразу открывает торренты"
+  "build": 2026122203,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "e6d1ad549352073a73c020b119eb357e616f9359573e777c044a577799da49ae" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "456d50ff3dfff8c838e0dadb1b092f29d709413c9d39a549fa7349bf8d2ba1f9" },
+  "notes": "Скачивание торрентов без TorrServer"
 }

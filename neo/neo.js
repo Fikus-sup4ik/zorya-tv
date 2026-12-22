@@ -1503,8 +1503,70 @@
     return Lampa.Storage.field('torrserver_use_link') == 'two' ? two || one : one || two;
   }
 
+  // Зоря's own torrent client (torrent.rs): no TorrServer needed for downloads
+  function torrBase() {
+    var b = window.__neoTorrBase;
+    return b && /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/$/.test(b) ? b : '';
+  }
+
+  var VIDEO_EXT = /\.(mkv|mp4|avi|m4v|mov|ts|m2ts|webm|wmv|flv|mpg|mpeg)$/i;
+
+  // In download mode a torrent picked in the list goes to Зоря's own client instead of TorrServer:
+  // it lists the torrent's video files, the chosen one is added to the downloads.
+  function hookTorrentForDownloads() {
+    var T = Lampa.Torrent;
+    if (!T || T.__neoDl) return;
+    T.__neoDl = true;
+    var start = T.start;
+    T.start = function (element, movie) {
+      var m = dlArmed();
+      if (!m || !torrBase() || !element) return start.apply(this, arguments);
+      var link = element.MagnetUri || element.magnet || element.Link || element.link || '';
+      if (!/^(magnet:|https?:)/i.test(link)) { Lampa.Noty.show('У этого торрента нет ссылки для скачивания'); return; }
+      Lampa.Noty.show('Зоря получает список файлов торрента…');
+      var x = new XMLHttpRequest();
+      x.open('GET', torrBase() + 'files?link=' + encodeURIComponent(link), true);
+      x.timeout = 100000;
+      x.onload = function () {
+        var files = [];
+        try { files = JSON.parse(x.responseText); } catch (e) {}
+        files = (files || []).filter(function (f) { return VIDEO_EXT.test(f.name || ''); });
+        if (x.status !== 200 || !files.length) return Lampa.Noty.show(x.status === 200 ? 'В этом торренте нет видеофайлов' : 'Торрент не отвечает: нет раздающих. Попробуйте другой');
+        chooseTorrentFiles(link, files, m.card || movie || {});
+      };
+      x.onerror = x.ontimeout = function () { Lampa.Noty.show('Торрент не отвечает: нет раздающих. Попробуйте другой'); };
+      x.send(null);
+    };
+  }
+
+  function chooseTorrentFiles(link, files, card) {
+    var name = card.title || card.name || '';
+    var url = function (f) {
+      var leaf = (f.name || 'video').split('/').pop();
+      return torrBase() + 'stream/' + f.i + '/' + encodeURIComponent(leaf) + '?link=' + encodeURIComponent(link);
+    };
+    var add = function (f) { startDownload(url(f), name || f.name, name ? f.name.split('/').pop() : '', card); };
+    var done = function () { dlMode = null; try { Lampa.Controller.toggle('content'); } catch (e) {} };
+    files.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    if (files.length === 1) { add(files[0]); return done(); }
+    var enabled = Lampa.Controller.enabled().name;
+    var items = files.map(function (f) { return { title: f.name.split('/').pop(), subtitle: gb(f.size), f: f }; });
+    items.unshift({ title: 'Скачать все (' + files.length + ')', subtitle: gb(files.reduce(function (s, f) { return s + (f.size || 0); }, 0)), all: true });
+    Lampa.Select.show({
+      title: 'Какой файл скачать',
+      items: items,
+      onSelect: function (a) {
+        if (a.all) { files.forEach(add); Lampa.Noty.show('Добавлено в загрузки: ' + files.length); }
+        else add(a.f);
+        done();
+      },
+      onBack: function () { Lampa.Controller.toggle(enabled); }
+    });
+  }
+
   function downloadFromTorrents(body) {
-    if (!torrServerUrl()) {
+    hookTorrentForDownloads();
+    if (!torrServerUrl() && !torrBase()) {
       dlMode = null;
       return Lampa.Noty.show('Для скачивания нужен TorrServer: укажите его адрес в Настройки → TorrServer');
     }
@@ -1545,7 +1607,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122202;
+  var ZORYA_BUILD = 2026122203;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
