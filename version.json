@@ -1,6 +1,6 @@
 {
-  "build": 2026122201,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "e6a6787bc3213ce5d0a73c9d3ad8399991e6398e9a9e70c79b3b4171fd926fb7" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "81581ca8553046df2d5ddaaeeeaa3ae459e56239b1e1ab94aede0b84760af875" },
-  "notes": "Загрузки фильмов, автообновление, микрофон без Google"
+  "build": 2026122202,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "4c06c4e7cd2fe1fcb4529fc8f0e680d4f3bbd7359c03d8809c242e35e9ba9889" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "bccf886181248de85a672c943e7de8d20654c711ab87b94c397b39de9f3721d1" },
+  "notes": "«Скачать» теперь сразу открывает торренты"
 }

@@ -1371,9 +1371,17 @@
     Lampa.Player.listener.follow('destroy', function () { playing = null; });
   }
 
+  // a file that can be saved: a direct http(s) link, not a stream (HLS/DASH), not a file already here
+  function canSave(url) {
+    return /^https?:/i.test(url || '') && !/\.m3u8(\?|$)|\/hls\/|\.mpd(\?|$)/i.test(url) && !/^http:\/\/127\.0\.0\.1:/.test(url);
+  }
+
   function addPlayerButton() {
+    var have = document.querySelector('.player-panel__neo-dl');
+    if (have) { have.classList.toggle('hide', !(playing && canSave(playing.url))); return; }
+    if (!playing || !canSave(playing.url)) return;
     var box = document.querySelector('.player-panel__right.player-panel__tv-visible .player-panel__settings');
-    if (!box || document.querySelector('.player-panel__neo-dl')) return;
+    if (!box) return;
     var btn = $('<div class="player-panel__neo-dl button selector">' + ICON_DL + '<div class="tooltip">Скачать</div></div>');
     btn.on('hover:enter', function () {
       if (!playing || /^http:\/\/127\.0\.0\.1:/.test(playing.url || '')) return Lampa.Noty.show('Это видео уже на устройстве');
@@ -1488,36 +1496,29 @@
     };
   }
 
-  // Every source of the card, the main («priority») one included — Lampa leaves that one out of
-  // its own «Источник» list, which then stays empty when it is the only source.
-  function chooseDownloadSource(body) {
-    var enabled = Lampa.Controller.enabled().name;
-    var items = [];
-    var own = '.button--play, .button--book, .button--subscribe, .button--options, .button--reaction, .button--neo-dl, .hide';
-    var rowBtns = $(body).find('.full-start-new__buttons > .full-start__button, .full-start__buttons > .full-start__button').not(own);
-    $(body).find('.buttons--container > .full-start__button').not('.hide').add(rowBtns).each(function () {
-      var icon = $(this).find('svg').prop('outerHTML');
-      var title = $(this).text().trim();
-      if (!title) return;
-      items.push({ title: title, template: icon ? 'selectbox_icon' : 'selectbox_item', icon: icon, btn: $(this) });
-    });
-    items.push({ title: 'Добавить источник', subtitle: 'Установить онлайн-плагин в «Расширениях»',
-      template: 'selectbox_icon', icon: '<svg><use xlink:href="#sprite-plus"></use></svg>', add_source: true });
-    Lampa.Select.show({
-      title: 'Откуда скачать',
-      items: items,
-      onSelect: function (a) {
-        if (a.add_source) {
-          dlMode = null;
-          Lampa.Controller.toggle('content');
-          if (Lampa.Extensions && Lampa.Extensions.show) Lampa.Extensions.show();
-        } else {
-          Lampa.Controller.toggle(enabled);
-          a.btn.trigger('hover:enter', [{}]);
-        }
-      },
-      onBack: function () { dlMode = null; Lampa.Controller.toggle(enabled); }
-    });
+  // «Скачать» offers only what can really be saved as a file: the torrent's files (through
+  // TorrServer). Online sources are left out — most of them stream (HLS) and cannot be saved.
+  function torrServerUrl() {
+    var one = Lampa.Storage.get('torrserver_url', ''), two = Lampa.Storage.get('torrserver_url_two', '');
+    return Lampa.Storage.field('torrserver_use_link') == 'two' ? two || one : one || two;
+  }
+
+  function downloadFromTorrents(body) {
+    if (!torrServerUrl()) {
+      dlMode = null;
+      return Lampa.Noty.show('Для скачивания нужен TorrServer: укажите его адрес в Настройки → TorrServer');
+    }
+    var btn = $(body).find('.view--torrent').first();
+    if (!btn.length || !Lampa.Storage.field('parser_use')) {
+      dlMode = null;
+      return Lampa.Noty.show('Включите поиск торрентов: Настройки → Парсер');
+    }
+    // left the torrents without picking a file: «Смотреть» plays again instead of saving
+    if (!downloadFromTorrents.watch) {
+      downloadFromTorrents.watch = true;
+      Lampa.Listener.follow('activity', function (e) { if (e.type === 'destroy' && e.component === 'torrents') dlMode = null; });
+    }
+    btn.trigger('hover:enter', [{}]);
   }
 
   function addCardDownloadButton(body, movie) {
@@ -1530,8 +1531,8 @@
       hookPlayerForDownloads();
       dlMode = { card: movie, until: Date.now() + 15 * 60 * 1000 };
       var free = parseInt(DL.dlFree(), 10);
-      Lampa.Noty.show('Выберите источник и файл — Зоря скачает его, а не включит. Свободно ' + gb(free) + ': берите 1080p на 2–6 ГБ, а не 4K');
-      chooseDownloadSource(body);
+      Lampa.Noty.show('Выберите торрент и файл — Зоря скачает его, а не включит. Свободно ' + gb(free) + ': берите 1080p на 2–6 ГБ, а не 4K');
+      downloadFromTorrents(body);
     });
     $(play).after(btn);
     if (dlPending && dlPending.id == movie.id && Date.now() < dlPending.until) {
@@ -1544,7 +1545,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122201;
+  var ZORYA_BUILD = 2026122202;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
