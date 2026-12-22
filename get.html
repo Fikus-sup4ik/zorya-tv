@@ -36,19 +36,14 @@
     <div><b>Windows</b><span>Комп'ютер і ноутбук · інсталятор exe</span></div>
     <div class="go">Завантажити</div>
   </a>
-  <a class="file" id="ipa" href="https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.ipa" download>
-    <div><b>iPhone і iPad</b><span>IPA, ставиться через Sideloadly або AltStore · версія 0.1.0, без автооновлення</span></div>
-    <div class="go">Завантажити</div>
-  </a>
 
-  <p class="note">Інші телевізори (Samsung, LG): відкрийте <a href="./">zorya-tv.pages.dev</a> у браузері телевізора.</p>
+  <p class="note">Інші телевізори (Samsung, LG), iPhone і iPad: відкрийте <a href="./">zorya-tv.pages.dev</a> у браузері телевізора.</p>
 </main>
 <script>
   // the file for this device first and marked
   (function () {
     var ua = navigator.userAgent, id = null;
     if (/Android|AFT|Fire TV|BRAVIA|GoogleTV/i.test(ua)) id = 'apk';
-    else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) id = 'ipa';
     else if (/Windows/i.test(ua)) id = 'exe';
     if (!id) return;
     var el = document.getElementById(id);
