@@ -1607,7 +1607,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122203;
+  var ZORYA_BUILD = 2026122301;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)

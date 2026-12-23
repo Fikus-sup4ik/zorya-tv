@@ -1,6 +1,6 @@
 {
-  "build": 2026122203,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "e6d1ad549352073a73c020b119eb357e616f9359573e777c044a577799da49ae" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "456d50ff3dfff8c838e0dadb1b092f29d709413c9d39a549fa7349bf8d2ba1f9" },
-  "notes": "Скачивание торрентов без TorrServer"
+  "build": 2026122301,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "809fb4954ae3123da6bb05bdd1ec77c3d741990eb6b156188bfe4bf4647444d9" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "04638f17ce80e1c8c49a3af7846c31ee89484fa474c2d5376a0b8bf2bdb8f80d" },
+  "notes": "Зоря в поиске приставок без Google (Nexon и другие)"
 }
