@@ -2327,6 +2327,67 @@
     });
   }
 
+  // Settings → TorrServer → «Проверить связь»: says in plain words why there is no connection and how
+  // Зоря was opened, so a photo of the screen is enough to help. Nothing is sent anywhere.
+  function addTorrServerCheck() {
+    if (!Lampa.SettingsApi || !Lampa.SettingsApi.addParam) return;
+    Lampa.SettingsApi.addParam({
+      component: 'server',
+      param: { name: 'neo_ts_check', type: 'static' },
+      field: { name: 'Проверить связь с TorrServer', description: 'Покажет, отвечает ли сервер, а если нет — почему' },
+      onRender: function (item) { item.on('hover:enter', checkTorrServer); }
+    });
+  }
+
+  function checkTorrServer() {
+    var url = String(torrServerUrl() || '').replace(/^\s+|\s+$/g, '');
+    var https = location.protocol === 'https:';
+    if (url && !/^https?:\/\//i.test(url)) url = (https ? 'https://' : 'http://') + url;
+    var ua = navigator.userAgent;
+    var chrome = parseInt((ua.match(/Chrome\/(\d+)/) || [])[1] || '0', 10);
+    var tizen = (ua.match(/Tizen (\d+(?:\.\d+)?)/) || [])[1];
+    var site = /^https?:$/.test(location.protocol) && !window.__TAURI_INTERNALS__;
+    var how = window.__zorya_inside ? 'внутри программы Lampa' : window.__TAURI_INTERNALS__ ? 'приложение Зоря ТВ' : 'сайт';
+    var started = Date.now();
+    var done = false;
+
+    function show(result) {
+      if (done) return;
+      done = true;
+      var rows = [
+        result,
+        'Адрес: ' + (url ? url.replace(/\/\/[^\/@]*@/, '//') : 'не указан'),
+        'Зоря открыта: ' + how + ' (' + location.protocol + '//' + (location.host || 'локально') + ')',
+        'Устройство: ' + (tizen ? 'Tizen ' + tizen + ', ' : '') + 'Chromium ' + (chrome || '?') + ', ответ за ' + (Date.now() - started) + ' мс'
+      ];
+      var html = $('<div class="about"></div>');
+      rows.forEach(function (t, i) { html.append($('<div style="margin-bottom:.8em"></div>').css('font-weight', i ? 400 : 700).text(t)); });
+      var back = Lampa.Controller.enabled().name;
+      function close() { Lampa.Modal.close(); Lampa.Controller.toggle(back); }
+      Lampa.Modal.open({ title: 'Связь с TorrServer', html: html, size: 'medium', onBack: close, buttons: [{ name: 'Закрыть', onSelect: close }] });
+    }
+
+    if (!url) return show('Адрес TorrServer не указан. Пример: 192.168.0.10:8090');
+    if (https && /^http:/i.test(url)) return show('Зоря открыта по https, а TorrServer — по http: устройство это запрещает.');
+    var x = new XMLHttpRequest();
+    try {
+      x.open('GET', url.replace(/\/+$/, '') + '/echo', true);
+      if (Lampa.Storage.field('torrserver_auth')) x.setRequestHeader('Authorization', 'Basic ' + btoa(unescape(encodeURIComponent(Lampa.Storage.get('torrserver_login') + ':' + Lampa.Storage.value('torrserver_password')))));
+    } catch (e) { return show('Адрес TorrServer написан с ошибкой.'); }
+    x.timeout = 8000;
+    x.onload = function () {
+      if (x.status === 401) return show('TorrServer отвечает, но не принял логин или пароль.');
+      if (x.status !== 200) return show('По этому адресу ответила другая программа или ошибка: код ' + x.status + '.');
+      show('TorrServer отвечает: ' + String(x.responseText || '').slice(0, 40));
+    };
+    x.ontimeout = function () { show('TorrServer не ответил за 8 секунд. Проверьте адрес и включено ли устройство с TorrServer.'); };
+    x.onerror = function () {
+      if (site && chrome >= 94 && !window.__zorya_inside) return show('Нет связи. Похоже, телевизор запрещает сайту обращаться к домашней сети: откройте Зорю плагином в программе Lampa.');
+      show('Нет связи. Проверьте, что адрес верный, TorrServer запущен и телевизор в той же сети.');
+    };
+    x.send();
+  }
+
   /* ------------------------------------ first screen: its requests start with the page */
 
   // index.html starts the first screen's requests (the TMDB/CUB addresses Lampa asked for last
@@ -2394,6 +2455,7 @@
     watchPlayerForResume();
     watchTorrentsForDownloads();
     watchTorrServerHttp();
+    addTorrServerCheck();
     watchFirstScreen();
     // new version: a check a little after the start and then every 6 hours
     setTimeout(function () { checkUpdate(false); }, 30000);

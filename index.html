@@ -55,12 +55,12 @@
         (function () {
             var b = typeof window.__neoScriptBase === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.__neoScriptBase) ? window.__neoScriptBase : '';
             var l = document.createElement('link');
-            l.rel = 'preload'; l.as = 'script'; l.href = b + 'app.min.js?v=neo-41c77c1927';
+            l.rel = 'preload'; l.as = 'script'; l.href = b + 'app.min.js?v=neo-b79cac632b';
             document.head.appendChild(l);
         })();
     </script>
     <link rel="stylesheet" href="css/app.css?v=4.56">
-    <link rel="stylesheet" href="neo/theme.css?v=neo-41c77c1927">
+    <link rel="stylesheet" href="neo/theme.css?v=neo-b79cac632b">
     <style>
         /* LAMPA NEO boot screen: inline so it paints on the first frame; transform/opacity only. */
         #neo-boot{position:fixed;inset:0;z-index:1000;background:#080B12;display:flex;align-items:center;justify-content:center;font-family:"SegoeUI",sans-serif;color:#fff;transition:opacity .25s ease}
@@ -261,7 +261,7 @@
         // щоб WebView зберігав їх скомпільований код між запусками. Без нього (сайт, Windows,
         // зайнятий порт) — з tauri.localhost, як раніше. Файл, що не завантажився, береться локально.
         (function () {
-            var v = '?v=neo-41c77c1927';
+            var v = '?v=neo-b79cac632b';
             var files = ['neo/neo.js', 'neo/icons.js', 'webos/webOSTV.js', 'vender/jquery/jquery.js', 'vender/notify/notify.js',
                 'vender/scrollbar/jquery.scrollbar.js', 'vender/navigator/navigator.js', 'vender/keypad/keypad.js'];
             var base = typeof window.__neoScriptBase === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.__neoScriptBase) ? window.__neoScriptBase : './';
@@ -284,7 +284,7 @@
 
     <script>
         var lampa_url     = '';
-        var cache_version = 'neo-41c77c1927'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
+        var cache_version = 'neo-b79cac632b'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
             
         function urlJoin(base, add) {
             if (base.charAt(base.length - 1) !== '/') {

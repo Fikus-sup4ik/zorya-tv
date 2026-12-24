@@ -94,30 +94,29 @@
     // до TorrServer за домашньою адресою. Після переходу на сайт телевізор це забороняє (https — завжди,
     // http — на Tizen 7+ / Chromium 94+). Тому Зоря завантажується в цю ж локальну сторінку, без переходу:
     // працюють TorrServer, плеєр телевізора та налаштування Lampa.
-    function isLocalPage() {
-        var p = '';
-        try { p = String(window.location.protocol || ''); } catch (e) {}
-        return /^(file|app|widget|wgt):$/i.test(p);
+    // Деякі збірки Lampa відкривають http://lampa.mx — там теж лишаємось на місці: що дозволено Lampa, дозволено й Зорі.
+    function canOpenInside() {
+        var p = '', a = '';
+        try { p = String(window.location.protocol || ''); a = String(navigator.userAgent || ''); } catch (e) {}
+        return /^(file|app|widget|wgt):$/i.test(p) || !!window.tizen || !!window.webapis || !!window.webOS ||
+            /tizen|web0s|webos|smart-?tv/i.test(a) && !/android/i.test(a);
     }
 
-    // Прибираємо сліди старої Lampa: таймери та її змінні. Системні об'єкти телевізора лишаються.
+    // Прибираємо сліди старої Lampa: таймери, її саму та позначки «вже запущено» (true) у плагінів.
+    // Решту змінних не чіпаємо: серед них є системні об'єкти телевізора (xwalk, tizen…), без них не працює плеєр.
     function cleanOldApp() {
         var i, last = window.setTimeout(function () {}, 0);
         for (i = 1; i <= last; i++) { window.clearTimeout(i); window.clearInterval(i); }
-        var KEEP = /^(tizen|webapis|b2bapis|sef|webos|palm|__zorya)/i;
-        var frame = document.createElement('iframe');
-        frame.style.display = 'none';
-        document.documentElement.appendChild(frame);
-        var clean = frame.contentWindow;
         var names = Object.keys(window);
         for (i = 0; i < names.length; i++) {
             var n = names[i];
-            if (KEEP.test(n) || (clean && n in clean) || /^\d+$/.test(n)) continue;
+            if (/^(__zorya|tizen|webapis|webos|palm)/i.test(n)) continue;
             try {
-                var v = window[n], t = typeof v;
-                var own = t === 'function' ? Function.prototype.toString.call(v).indexOf('[native code]') < 0
-                    : t !== 'object' || (v && Object.getPrototypeOf(v) === Object.prototype);
-                if (own && !delete window[n]) window[n] = undefined;
+                var d = Object.getOwnPropertyDescriptor(window, n);
+                if (!d || !('value' in d)) continue; // вбудоване у браузер
+                // app_time_launch, appready, show_app: з ними Зоря вважає, що вже запущена, і не стартує
+                if (d.value !== true && !/^(Lampa|lampa_settings|show_app|appready|app_time_\w+)$/.test(n)) continue;
+                if (!delete window[n]) window[n] = undefined;
             } catch (e) { try { window[n] = undefined; } catch (e2) {} }
         }
     }
@@ -208,7 +207,7 @@
                     try { window.location.replace(full); } catch (e2) {}
                 }
             }
-            if (isLocalPage()) openInside(url, function (ok) { if (!ok) leave(); });
+            if (canOpenInside()) openInside(url, function (ok) { if (!ok) leave(); });
             else leave();
         }, 600);
 
@@ -364,7 +363,7 @@
                     try { window.location.replace(url); } catch (e2) {}
                 }
             }
-            if (!isLocalPage()) return leave();
+            if (!canOpenInside()) return leave();
             document.removeEventListener('keydown', onKey, true);
             openInside(url, function (ok) { if (!ok) leave(); });
         }
