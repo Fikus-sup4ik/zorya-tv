@@ -89,6 +89,65 @@
         }
     }
 
+    // ---------- Зоря всередині програми Lampa (Samsung, LG) ----------
+    // Програма Lampa на телевізорі працює зі своєї локальної сторінки (file://), тому їй можна звертатися
+    // до TorrServer за домашньою адресою. Після переходу на сайт телевізор це забороняє (https — завжди,
+    // http — на Tizen 7+ / Chromium 94+). Тому Зоря завантажується в цю ж локальну сторінку, без переходу:
+    // працюють TorrServer, плеєр телевізора та налаштування Lampa.
+    function isLocalPage() {
+        var p = '';
+        try { p = String(window.location.protocol || ''); } catch (e) {}
+        return /^(file|app|widget|wgt):$/i.test(p);
+    }
+
+    // Прибираємо сліди старої Lampa: таймери та її змінні. Системні об'єкти телевізора лишаються.
+    function cleanOldApp() {
+        var i, last = window.setTimeout(function () {}, 0);
+        for (i = 1; i <= last; i++) { window.clearTimeout(i); window.clearInterval(i); }
+        var KEEP = /^(tizen|webapis|b2bapis|sef|webos|palm|__zorya)/i;
+        var frame = document.createElement('iframe');
+        frame.style.display = 'none';
+        document.documentElement.appendChild(frame);
+        var clean = frame.contentWindow;
+        var names = Object.keys(window);
+        for (i = 0; i < names.length; i++) {
+            var n = names[i];
+            if (KEEP.test(n) || (clean && n in clean) || /^\d+$/.test(n)) continue;
+            try {
+                var v = window[n], t = typeof v;
+                var own = t === 'function' ? Function.prototype.toString.call(v).indexOf('[native code]') < 0
+                    : t !== 'object' || (v && Object.getPrototypeOf(v) === Object.prototype);
+                if (own && !delete window[n]) window[n] = undefined;
+            } catch (e) { try { window[n] = undefined; } catch (e2) {} }
+        }
+    }
+
+    // done(true) — Зорю відкрито тут; done(false) — не вийшло, лишається звичайний перехід
+    function openInside(url, done) {
+        var base = url.split('#')[0].split('?')[0];
+        var x = new XMLHttpRequest();
+        x.open('GET', base + '?inside=' + Math.random(), true);
+        x.timeout = 15000;
+        x.onerror = x.ontimeout = function () { done(false); };
+        x.onload = function () {
+            var html = String(x.responseText || '');
+            // лише сама Зоря: інші адреси відкриваємо переходом, як раніше
+            if (x.status !== 200 || html.indexOf('window.zorya_tv = true') < 0 || !/<head[^>]*>/i.test(html)) return done(false);
+            // відносні файли — із сайту; адресу сторінки (file://) змінювати не можна, тож історія без адрес
+            var head = '<base href="' + base.replace(/"/g, '%22') + '"><script>(function(){var h=window.history;' +
+                '["pushState","replaceState"].forEach(function(k){var f=History.prototype[k];' +
+                'h[k]=function(s,t){try{return f.call(h,s,t||"")}catch(e){}}})})();<\/script>';
+            log('Зорю відкрито всередині програми Lampa');
+            done(true);
+            try { cleanOldApp(); } catch (e) {}
+            window.__zorya_inside = true;
+            document.open();
+            document.write(html.replace(/<head[^>]*>/i, function (m) { return m + head; }));
+            document.close();
+        };
+        x.send();
+    }
+
     // ---------- Встановити ----------
     function noty(text) {
         try { Lampa.Noty.show(text); } catch (e) {}
@@ -142,11 +201,15 @@
 
         // Телевізори, Android, браузер. Пауза — щоб ТВ встиг зберегти налаштування
         setTimeout(function () {
-            try {
-                window.location.href = full;
-            } catch (e) {
-                try { window.location.replace(full); } catch (e2) {}
+            function leave() {
+                try {
+                    window.location.href = full;
+                } catch (e) {
+                    try { window.location.replace(full); } catch (e2) {}
+                }
             }
+            if (isLocalPage()) openInside(url, function (ok) { if (!ok) leave(); });
+            else leave();
         }, 600);
 
         setTimeout(function () {
@@ -296,9 +359,14 @@
                 noty('Адреса ' + url + ' не відповідає — залишаюсь тут. Змінити: Налаштування → Нова адреса Lampa');
                 return;
             }
-            try { window.location.href = url; } catch (e) {
-                try { window.location.replace(url); } catch (e2) {}
+            function leave() {
+                try { window.location.href = url; } catch (e) {
+                    try { window.location.replace(url); } catch (e2) {}
+                }
             }
+            if (!isLocalPage()) return leave();
+            document.removeEventListener('keydown', onKey, true);
+            openInside(url, function (ok) { if (!ok) leave(); });
         }
         checkUrl(url, function (ok) { reachable = ok; go(); });
         // час, щоб натиснути «Назад» або «Вниз»
