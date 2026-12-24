@@ -55,12 +55,12 @@
         (function () {
             var b = typeof window.__neoScriptBase === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.__neoScriptBase) ? window.__neoScriptBase : '';
             var l = document.createElement('link');
-            l.rel = 'preload'; l.as = 'script'; l.href = b + 'app.min.js?v=neo-789338c0d9';
+            l.rel = 'preload'; l.as = 'script'; l.href = b + 'app.min.js?v=neo-41c77c1927';
             document.head.appendChild(l);
         })();
     </script>
     <link rel="stylesheet" href="css/app.css?v=4.56">
-    <link rel="stylesheet" href="neo/theme.css?v=neo-789338c0d9">
+    <link rel="stylesheet" href="neo/theme.css?v=neo-41c77c1927">
     <style>
         /* LAMPA NEO boot screen: inline so it paints on the first frame; transform/opacity only. */
         #neo-boot{position:fixed;inset:0;z-index:1000;background:#080B12;display:flex;align-items:center;justify-content:center;font-family:"SegoeUI",sans-serif;color:#fff;transition:opacity .25s ease}
@@ -119,6 +119,18 @@
             try {
                 if (!MIRROR || !window.localStorage) return;
                 var ls = window.localStorage;
+                // Мітка останньої зміни адреси на https-сторінці (ставить neo.js). Дзеркало бере адресу лише з новою
+                // міткою: інакше адреса, введена вже на дзеркалі, після кожного запуску верталася б до старої.
+                var stamp = ls.getItem('zorya_http_ts_id') || '';
+                var takeTs = function (from, id) {
+                    var fresh = !!id && id !== ls.getItem('zorya_ts_seen');
+                    ['torrserver_url', 'torrserver_url_two'].forEach(function (k) {
+                        if (!fresh && ls.getItem(k) !== null) return; // тут уже є своя адреса
+                        var v = typeof from[k] === 'string' ? from[k].replace(/^\s+|\s+$/g, '') : '';
+                        if (v.length <= 200 && /^[\w.:\/\[\]@%-]*$/.test(v)) ls.setItem(k, v); // лише адреса, без скриптів
+                    });
+                    if (fresh) ls.setItem('zorya_ts_seen', id);
+                };
                 var mirrorHost = MIRROR.replace(/^https?:\/\//i, '').split('/')[0].toLowerCase();
 
                 if (location.protocol === 'https:' && HTTPS_HOSTS[location.hostname]) {
@@ -133,7 +145,7 @@
 
                     // уже переходили раніше: на дзеркалі свої дані, туди несемо лише адреси TorrServer (могли змінитись)
                     if (ls.getItem('zorya_http_moved')) {
-                        var t = btoa(unescape(encodeURIComponent(JSON.stringify({ torrserver_url: ts[0], torrserver_url_two: ts[1] }))))
+                        var t = btoa(unescape(encodeURIComponent(JSON.stringify({ torrserver_url: ts[0], torrserver_url_two: ts[1], id: stamp }))))
                             .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
                         return location.replace(MIRROR + location.search + '#zorya_ts=' + t);
                     }
@@ -154,6 +166,7 @@
                             .sort(function (a, b) { return (data[b] || '').length - (data[a] || '').length; })
                             .forEach(function (k) { if (size > MAX) { size -= k.length + (data[k] || '').length; delete data[k]; } });
                     }
+                    data.zorya_ts_seen = stamp;
                     var b = btoa(unescape(encodeURIComponent(JSON.stringify(data))))
                         .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
                     ls.setItem('zorya_http_moved', String(Date.now()));
@@ -165,19 +178,16 @@
                         var t64 = tsm[1].replace(/-/g, '+').replace(/_/g, '/');
                         while (t64.length % 4) t64 += '=';
                         var tsv = JSON.parse(decodeURIComponent(escape(atob(t64))));
-                        ['torrserver_url', 'torrserver_url_two'].forEach(function (k) {
-                            var v = typeof tsv[k] === 'string' ? tsv[k].replace(/^\s+|\s+$/g, '') : '';
-                            if (v.length <= 200 && /^[\w.:\/\[\]@%-]*$/.test(v)) ls.setItem(k, v); // лише адреса, без скриптів
-                        });
+                        takeTs(tsv, typeof tsv.id === 'string' ? tsv.id : '');
                         return;
                     }
                     var m = String(location.hash || '').match(/[#&]zorya_move_all=([^&]+)/);
                     if (!m) return;
                     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
-                    if (ls.getItem('zorya_http_received')) return; // тут уже свої, новіші дані
                     var s = m[1].replace(/-/g, '+').replace(/_/g, '/');
                     while (s.length % 4) s += '=';
                     var got = JSON.parse(decodeURIComponent(escape(atob(s))));
+                    if (ls.getItem('zorya_http_received')) return takeTs(got, String(got.zorya_ts_seen || '')); // тут уже свої дані, беремо лише щойно введену адресу
                     for (var key in got) if (Object.prototype.hasOwnProperty.call(got, key) && typeof got[key] === 'string') {
                         try { ls.setItem(key, got[key]); } catch (e) {}
                     }
@@ -251,7 +261,7 @@
         // щоб WebView зберігав їх скомпільований код між запусками. Без нього (сайт, Windows,
         // зайнятий порт) — з tauri.localhost, як раніше. Файл, що не завантажився, береться локально.
         (function () {
-            var v = '?v=neo-789338c0d9';
+            var v = '?v=neo-41c77c1927';
             var files = ['neo/neo.js', 'neo/icons.js', 'webos/webOSTV.js', 'vender/jquery/jquery.js', 'vender/notify/notify.js',
                 'vender/scrollbar/jquery.scrollbar.js', 'vender/navigator/navigator.js', 'vender/keypad/keypad.js'];
             var base = typeof window.__neoScriptBase === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(window.__neoScriptBase) ? window.__neoScriptBase : './';
@@ -274,7 +284,7 @@
 
     <script>
         var lampa_url     = '';
-        var cache_version = 'neo-789338c0d9'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
+        var cache_version = 'neo-41c77c1927'; // LAMPA NEO: app.min.js ships with the app; a fixed version keeps its compiled code cached
             
         function urlJoin(base, add) {
             if (base.charAt(base.length - 1) !== '/') {

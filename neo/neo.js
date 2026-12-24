@@ -1607,7 +1607,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122301;
+  var ZORYA_BUILD = 2026122302;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -2320,7 +2320,7 @@
       if (moving || (e.name !== 'torrserver_url' && e.name !== 'torrserver_url_two')) return;
       var v = String(e.value || '').replace(/^\s+|\s+$/g, '');
       if (!v || /^https:/i.test(v)) return;
-      try { if (localStorage.getItem('zorya_http_stay') === '1') return; localStorage.removeItem('zorya_http_last'); } catch (err) { return; }
+      try { if (localStorage.getItem('zorya_http_stay') === '1') return; localStorage.removeItem('zorya_http_last'); localStorage.setItem('zorya_http_ts_id', String(Date.now())); } catch (err) { return; }
       moving = true;
       Lampa.Noty.show('TorrServer работает по http — Зоря переходит на http-адрес, настройки сохранятся');
       setTimeout(function () { location.reload(); }, 1500);
