@@ -98,6 +98,9 @@
     function canOpenInside() {
         var p = '', a = '';
         try { p = String(window.location.protocol || ''); a = String(navigator.userAgent || ''); } catch (e) {}
+        // Lampa, відкрита з https-сайту: звідти до http-адреси TorrServer не можна нікому, тому — перехід на сайт Зорі,
+        // а він сам веде на http-дзеркало
+        if (p === 'https:') return false;
         return /^(file|app|widget|wgt):$/i.test(p) || !!window.tizen || !!window.webapis || !!window.webOS ||
             /tizen|web0s|webos|smart-?tv/i.test(a) && !/android/i.test(a);
     }
@@ -121,30 +124,92 @@
         }
     }
 
-    // done(true) — Зорю відкрито тут; done(false) — не вийшло, лишається звичайний перехід
-    function openInside(url, done) {
-        var base = url.split('#')[0].split('?')[0];
-        var x = new XMLHttpRequest();
-        x.open('GET', base + '?inside=' + Math.random(), true);
-        x.timeout = 15000;
-        x.onerror = x.ontimeout = function () { done(false); };
-        x.onload = function () {
-            var html = String(x.responseText || '');
-            // лише сама Зоря: інші адреси відкриваємо переходом, як раніше
-            if (x.status !== 200 || html.indexOf('window.zorya_tv = true') < 0 || !/<head[^>]*>/i.test(html)) return done(false);
+    // З'єднання старої Lampa із сервером CUB: запам'ятовуємо, щоб закрити перед Зорею.
+    // Інакше стара копія й далі отримувала б події та сама перепідключалась.
+    var sockets = [];
+    var socketsDead = false;
+    function watchSockets() {
+        var Real = window.WebSocket;
+        if (!Real || !canOpenInside()) return;
+        function Watched(url, protocols) {
+            var s = protocols === undefined ? new Real(url) : new Real(url, protocols);
+            if (socketsDead) return s;
+            ['open', 'message', 'error', 'close'].forEach(function (type) {
+                s.addEventListener(type, function (e) { if (socketsDead) e.stopImmediatePropagation(); });
+            });
+            sockets.push(s);
+            return s;
+        }
+        Watched.prototype = Real.prototype;
+        ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k, i) { Watched[k] = i; });
+        Watched.restore = function () { window.WebSocket = Real; };
+        try { window.WebSocket = Watched; } catch (e) {}
+    }
+
+    function closeSockets() {
+        socketsDead = true;
+        try { if (window.WebSocket.restore) window.WebSocket.restore(); } catch (e) {}
+        sockets.forEach(function (s) { try { s.close(); } catch (e) {} });
+        sockets = [];
+    }
+
+    // Ті самі файли Зорі на запасних адресах: якщо основна не відповіла, беремо звідти.
+    // Остання — без https: на старих телевізорах бувають застарілі сертифікати.
+    var RESERVE = ['https://fikus-sup4ik.github.io/zorya-tv/', 'http://zorya-tv.duckdns.org/'];
+
+    // done('ok') — Зорю відкрито тут; done('other') — за адресою інший сайт, потрібен звичайний перехід;
+    // done('fail') — жодна адреса не відповіла, лишаємось у Lampa. stopped() — користувач скасував.
+    function openInside(url, done, stopped) {
+        var list = [url.split('#')[0].split('?')[0]];
+        if (list[0] === DEFAULT_URL) list = list.concat(RESERVE);
+        var n = 0;
+
+        function next() {
+            if (stopped && stopped()) return;
+            if (n >= list.length) return done('fail');
+            var base = list[n++];
+            var finished = false;
+            var x = new XMLHttpRequest();
+            function fail() { if (!finished) { finished = true; next(); } }
+            try {
+                x.open('GET', base + '?inside=' + Math.random(), true);
+                x.timeout = 10000;
+                x.onerror = x.ontimeout = x.onabort = fail;
+                x.onload = function () {
+                    if (finished) return;
+                    var html = String(x.responseText || '');
+                    if (x.status !== 200) return fail();
+                    finished = true;
+                    if (html.indexOf('window.zorya_tv = true') < 0 || !/<head[^>]*>/i.test(html)) return n > 1 ? next() : done('other');
+                    if (stopped && stopped()) return;
+                    replacePage(base, html);
+                };
+                x.send();
+            } catch (e) { fail(); }
+        }
+
+        function replacePage(base, html) {
             // відносні файли — із сайту; адресу сторінки (file://) змінювати не можна, тож історія без адрес
             var head = '<base href="' + base.replace(/"/g, '%22') + '"><script>(function(){var h=window.history;' +
                 '["pushState","replaceState"].forEach(function(k){var f=History.prototype[k];' +
                 'h[k]=function(s,t){try{return f.call(h,s,t||"")}catch(e){}}})})();<\/script>';
             log('Зорю відкрито всередині програми Lampa');
-            done(true);
-            try { cleanOldApp(); } catch (e) {}
-            window.__zorya_inside = true;
-            document.open();
-            document.write(html.replace(/<head[^>]*>/i, function (m) { return m + head; }));
-            document.close();
-        };
-        x.send();
+            done('ok');
+            // Стара Lampa могла ще не догрузитись (повільний телевізор): не даємо їй стартувати поверх Зорі
+            // і зупиняємо всі її завантаження, а вже потім міняємо сторінку.
+            try { if (!window.app_time_launch) window.app_time_launch = Date.now(); } catch (e) {}
+            closeSockets();
+            try { window.stop(); } catch (e) {}
+            setTimeout(function () {
+                try { cleanOldApp(); } catch (e) {}
+                window.__zorya_inside = true;
+                document.open();
+                document.write(html.replace(/<head[^>]*>/i, function (m) { return m + head; }));
+                document.close();
+            }, 60);
+        }
+
+        next();
     }
 
     // ---------- Встановити ----------
@@ -169,6 +234,7 @@
     function apply() {
         var url = getUrl();
         noty('Перевіряємо адресу: ' + url);
+        if (canOpenInside()) return applyChecked(); // адреси (і запасні) перевірить openInside
         checkUrl(url, function (ok) {
             if (ok) return applyChecked();
             log('адреса не відповідає: ' + url + ', нічого не змінено');
@@ -207,11 +273,17 @@
                     try { window.location.replace(full); } catch (e2) {}
                 }
             }
-            if (canOpenInside()) openInside(url, function (ok) { if (!ok) leave(); });
-            else leave();
+            if (!canOpenInside()) return leave();
+            openInside(url, function (r) {
+                if (r === 'other') leave();
+                if (r === 'fail') {
+                    log('адреса не відповідає: ' + url + ', залишаюсь тут');
+                    noty('Адреса не відповідає: ' + url + '. Перевірте інтернет і спробуйте ще раз');
+                }
+            });
         }, 600);
 
-        setTimeout(function () {
+        if (!canOpenInside()) setTimeout(function () {
             noty('Не вдалося перейти автоматично. Відкрийте вручну: ' + url);
         }, 6000);
     }
@@ -351,27 +423,31 @@
         var reachable = null;
         function go() {
             if (cancelled || !waited || reachable === null) return;
-            if (!reachable) {
-                document.removeEventListener('keydown', onKey, true);
-                if (box && box.parentNode) box.parentNode.removeChild(box);
-                log('адреса не відповідає: ' + url + ', залишаюсь тут');
-                noty('Адреса ' + url + ' не відповідає — залишаюсь тут. Змінити: Налаштування → Нова адреса Lampa');
-                return;
-            }
+            if (!reachable) return stay();
             function leave() {
                 try { window.location.href = url; } catch (e) {
                     try { window.location.replace(url); } catch (e2) {}
                 }
             }
             if (!canOpenInside()) return leave();
-            document.removeEventListener('keydown', onKey, true);
-            openInside(url, function (ok) { if (!ok) leave(); });
+            openInside(url, function (r) {
+                if (r === 'other') leave();
+                if (r === 'fail') stay();
+            }, function () { return cancelled; });
         }
-        checkUrl(url, function (ok) { reachable = ok; go(); });
+        function stay() {
+            document.removeEventListener('keydown', onKey, true);
+            if (box && box.parentNode) box.parentNode.removeChild(box);
+            log('адреса не відповідає: ' + url + ', залишаюсь тут');
+            noty('Адреса ' + url + ' не відповідає — залишаюсь тут. Змінити: Налаштування → Нова адреса Lampa');
+        }
+        if (canOpenInside()) reachable = true; // адреси (і запасні) перевірить openInside
+        else checkUrl(url, function (ok) { reachable = ok; go(); });
         // час, щоб натиснути «Назад» або «Вниз»
         setTimeout(function () { waited = true; go(); }, 1500);
     }
 
+    if (!window.zorya_tv) watchSockets();
     try { autoRedirect('під час завантаження'); } catch (e) {}
 
     if (window.appready) start();
