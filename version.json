@@ -1,6 +1,6 @@
 {
-  "build": 2026122301,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "809fb4954ae3123da6bb05bdd1ec77c3d741990eb6b156188bfe4bf4647444d9" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "04638f17ce80e1c8c49a3af7846c31ee89484fa474c2d5376a0b8bf2bdb8f80d" },
-  "notes": "Зоря в поиске приставок без Google (Nexon и другие)"
+  "build": 2026122601,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "445d77e99bcc38b12a1823f3448ebaf90b95733032a34624d9f45f371207d0df" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "3ad8c7321ec5340554e867ac42e0cc2ce18091db9d656da5f3cffa8fdd18ecd3" },
+  "notes": "Поиск фильмов больше не закрывается сам после запуска"
 }
