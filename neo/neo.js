@@ -11,6 +11,110 @@
 
   var DAY = 86400000;
 
+  /* ------------------------------------------------------------ settings survive a sudden stop */
+
+  // The web engine writes localStorage to the disk late: after big writes (plugins' caches) even half a minute
+  // later. If the app is ended or the TV switched off before that, everything set meanwhile was lost: plugins,
+  // the sign-in, a restored backup. IndexedDB is written at once, so every small value is noted there as well,
+  // with a running number. On the start, numbers newer than localStorage's own mean that it lost them:
+  // they are put back and the page starts over, once.
+  (function keepSettings() {
+    var SEQ = 'neo_keep_seq', LIMIT = 200000;
+    var ls, idb, proto = window.Storage && window.Storage.prototype;
+    try { ls = window.localStorage; idb = window.indexedDB; } catch (e) {}
+    if (!ls || !idb || !proto) return;
+    var set0 = proto.setItem, remove0 = proto.removeItem, clear0 = proto.clear;
+    var start = Number(ls.getItem(SEQ)) || 0, seq = start;
+    var changed = {}, wipe = false, base = null, timer = 0;
+
+    function flush() {
+      clearTimeout(timer);
+      timer = 0;
+      if (!base) return;
+      var put = changed, all = wipe;
+      changed = {};
+      wipe = false;
+      if (!all && !Object.keys(put).length) return;
+      try {
+        var store = base.transaction('v', 'readwrite').objectStore('v');
+        if (all) store.clear();
+        Object.keys(put).forEach(function (k) { store.put(put[k], k); });
+      } catch (e) {}
+    }
+    function note(key, value) {
+      key = String(key);
+      if (key === SEQ || key === 'testsize' || /(^|_)cache(_|$)|^lumio_content_v/i.test(key)) return;
+      if (value !== null && value.length > LIMIT) return;
+      seq++;
+      try { set0.call(ls, SEQ, String(seq)); } catch (e) {}
+      changed[key] = { n: seq, v: value };
+      if (base && !timer) timer = setTimeout(flush, 30);
+    }
+    proto.setItem = function (key, value) {
+      set0.apply(this, arguments);
+      if (this === ls) note(key, String(value));
+    };
+    proto.removeItem = function (key) {
+      var had = this === ls && ls.getItem(key) !== null;
+      remove0.apply(this, arguments);
+      if (had) note(key, null);
+    };
+    proto.clear = function () {
+      clear0.apply(this, arguments);
+      if (this !== ls) return;
+      changed = {};
+      wipe = true;
+      seq++;
+      try { set0.call(ls, SEQ, String(seq)); } catch (e) {}
+      flush();
+    };
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', flush);
+
+    var rq;
+    try { rq = idb.open('zorya_keep', 1); } catch (e) { return; }
+    rq.onupgradeneeded = function () { rq.result.createObjectStore('v'); };
+    rq.onsuccess = function () {
+      var db = rq.result, lost = [], top = start;
+      var cur = db.transaction('v').objectStore('v').openCursor();
+      cur.onsuccess = function () {
+        var c = cur.result;
+        if (c) {
+          if (c.value.n > start) lost.push([c.key, c.value.v]);
+          if (c.value.n > top) top = c.value.n;
+          return c['continue']();
+        }
+        var again = false;
+        try { again = !!sessionStorage.getItem('neo_keep_back'); } catch (e) { again = true; }
+        if (lost.length && !again && !wipe) {
+          lost.forEach(function (a) {
+            try { if (a[1] === null) remove0.call(ls, a[0]); else set0.call(ls, a[0], a[1]); } catch (e) {}
+          });
+          try {
+            set0.call(ls, SEQ, String(top));
+            set0.call(sessionStorage, 'neo_keep_back', '1');
+          } catch (e) {}
+          console.log('Zorya', 'settings put back after a sudden stop:', lost.length);
+          return location.reload();
+        }
+        // what was set while the database was opening gets numbers after everything known
+        if (top > start) {
+          Object.keys(changed).forEach(function (k) { changed[k].n += top - start; });
+          seq += top - start;
+          try { set0.call(ls, SEQ, String(seq)); } catch (e) {}
+        }
+        base = db;
+        flush();
+      };
+    };
+  })();
+
+  // the list of plugins switched off by builds 2026122801–06 is gone: all of them run again
+  try {
+    localStorage.removeItem('neo_plugins_off');
+    localStorage.removeItem('neo_plugin_health');
+  } catch (e) {}
+
   var ACCENTS = {
     violet: ['#8b7cff', '#36d6c5', 'Фиолетовый'],
     teal: ['#2ec4b6', '#7cc8ff', 'Бирюзовый'],
@@ -1607,7 +1711,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122806;
+  var ZORYA_BUILD = 2026122807;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -1806,106 +1910,6 @@
   }
   window.__neoOfferUpdate = offerUpdate;
 
-  /* ------------------------------------------------------------ plugins that no longer work */
-
-  // app.min.js reports for each plugin whether its site answered on this start. A plugin that has failed
-  // on three starts, over at least a day, while the internet itself works, is turned off and named once.
-  // Plugins from the CUB account are only skipped on this device, the account is not changed.
-  var HEALTH_KEY = 'neo_plugin_health';
-  var OFF_KEY = 'neo_plugins_off';
-  var DAY = 24 * 3600 * 1000;
-  var healthSeen = {};
-  var failedNow = {}; // on this start
-  var netCheck = null;
-
-  function readJson(key, empty) {
-    try { return JSON.parse(localStorage.getItem(key)) || empty; } catch (e) { return empty; }
-  }
-
-  // true if the address answers at all (its content is not read, so no CORS is needed)
-  function answers(url) {
-    return new Promise(function (resolve) {
-      if (!window.fetch) return resolve(true);
-      var t = setTimeout(function () { resolve(false); }, 12000);
-      fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(function () { clearTimeout(t); resolve(true); }, function () { clearTimeout(t); resolve(false); });
-    });
-  }
-  function online() {
-    if (!netCheck) netCheck = answers(UPDATE_URL);
-    return netCheck;
-  }
-  function blockedHere(url) { return location.protocol === 'https:' && /^http:/i.test(url); }
-
-  function pluginName(plug, url) {
-    return (plug && plug.name) || String(url).replace(/^https?:\/\//i, '').split(/[?#]/)[0];
-  }
-  function localPlugin(url) {
-    return (Lampa.Plugins.get() || []).filter(function (p) { return p.url === url; })[0];
-  }
-  function pluginOff(url) {
-    var plug = localPlugin(url);
-    if (plug) { plug.status = 0; Lampa.Plugins.save(); }
-    else {
-      var off = readJson(OFF_KEY, []);
-      if (off.indexOf(url) < 0) off.push(url);
-      localStorage.setItem(OFF_KEY, JSON.stringify(off));
-    }
-    forgetHealth(url);
-  }
-  function pluginOn(url) {
-    var plug = localPlugin(url);
-    if (plug) { plug.status = 1; Lampa.Plugins.save(); }
-    localStorage.setItem(OFF_KEY, JSON.stringify(readJson(OFF_KEY, []).filter(function (u) { return u !== url; })));
-    forgetHealth(url);
-  }
-  function forgetHealth(url) {
-    var all = readJson(HEALTH_KEY, {});
-    delete all[url];
-    localStorage.setItem(HEALTH_KEY, JSON.stringify(all));
-  }
-
-  function countFailure(url, why) {
-    if (healthSeen[url]) return;
-    healthSeen[url] = true;
-    var all = readJson(HEALTH_KEY, {});
-    var h = all[url] || { n: 0, first: Date.now() };
-    h.n++;
-    h.why = why;
-    all[url] = h;
-    localStorage.setItem(HEALTH_KEY, JSON.stringify(all));
-    if (h.n < 3 || Date.now() - h.first < DAY || !on('neo_plugin_guard')) return;
-    var name = pluginName(localPlugin(url), url);
-    pluginOff(url);
-    Lampa.Noty.show('Плагин «' + name + '» отключён: ошибка 404, его там больше нет. Включить снова: Настройки → Зоря ТВ → Проверить плагины', { time: 9000 });
-  }
-
-  // Only a file that is really gone (404, 410) counts. A site that is slow, asleep, blocked by the provider
-  // or shows a web page today may be back tomorrow: such a plugin is never touched.
-  function goneAnswer(why) { return /^http(404|410)$/.test(why); }
-
-  function pluginHealth(note) {
-    var url = note[0], ok = note[1], why = note[2];
-    if (!url || /modification\.js/.test(url)) return;
-    if (ok) { if (!failedNow[url]) forgetHealth(url); return; }
-    failedNow[url] = true;
-    if (goneAnswer(why)) return countFailure(url, why);
-    if (why !== 'net' || blockedHere(url)) return;
-    // a <script> does not say why it failed: the address is asked once more
-    online().then(function (net) {
-      if (net) probePlugin(url).then(function (state) { if (state === 'gone') countFailure(url, 'http404'); });
-    });
-  }
-
-  // Builds 2026122801–04 could skip CUB plugins whose site only did not answer for a while: they come back once
-  // (done here, while neo.js loads: Lampa reads the list right after)
-  try {
-    if (!localStorage.getItem('neo_plugins_returned')) {
-      localStorage.removeItem(HEALTH_KEY);
-      localStorage.removeItem(OFF_KEY);
-      localStorage.setItem('neo_plugins_returned', '1');
-    }
-  } catch (e) {}
-
   // CUB ended this device's sign-in (app.min.js, logoff): without a word it looked as if everything was deleted
   function tellSignedOut() {
     if (!localStorage.getItem('neo_signed_out')) return;
@@ -1913,96 +1917,6 @@
     if (Lampa.Account && Lampa.Account.Permit && Lampa.Account.Permit.token) return;
     var uk = Lampa.Storage.get('language', 'ru') === 'uk';
     Lampa.Noty.show(uk ? 'CUB вийшов з акаунта на цьому пристрої. Плагіни й закладки не видалені: увійдіть знову в Налаштування → Синхронізація' : 'CUB вышел из аккаунта на этом устройстве. Плагины и закладки не удалены: войдите снова в Настройки → Синхронизация', { time: 15000 });
-  }
-
-  function watchPluginHealth() {
-    window.__neoPluginHealth = pluginHealth;
-    (window.__neoHealthQueue || []).forEach(pluginHealth);
-    window.__neoHealthQueue = [];
-  }
-
-  // Settings → Зоря ТВ → «Проверить плагины»: every plugin is asked now, the dead ones go off at one press
-  function probePlugin(url) {
-    return new Promise(function (resolve) {
-      if (blockedHere(url) || /\{storage_/.test(url)) return resolve('skip');
-      // CUB's old addresses: asked where Lampa itself loads them from
-      if (Lampa.Utils.fixMirrorLink) url = Lampa.Utils.fixMirrorLink(url.replace('cub.watch', Lampa.Manifest.cub_domain));
-      var done = false;
-      var fallback = function () {
-        if (done) return;
-        done = true;
-        answers(url).then(function (alive) { resolve(alive ? 'ok' : 'dead'); });
-      };
-      var x = new XMLHttpRequest();
-      try {
-        x.open('GET', url, true);
-        x.timeout = 12000;
-        x.onload = function () {
-          if (done) return;
-          done = true;
-          if (/^(401|402|403|429)$/.test(String(x.status))) return resolve('skip');
-          if (x.status === 404 || x.status === 410) return resolve('gone');
-          if (x.status >= 400) return resolve('dead');
-          var code = x.responseText || '';
-          if (/^[\s\uFEFF]*<(!|\?xml|html|head|body|script|meta|title|div|center|h1)/i.test(code)) return resolve('page');
-          // only parsed, never run
-          try { new Function(code); } catch (e) { if (e && e.name === 'SyntaxError') return resolve('broken'); }
-          resolve('ok');
-        };
-        x.onerror = x.ontimeout = fallback;
-        x.send(null);
-      } catch (e) { fallback(); }
-    });
-  }
-
-  function checkPlugins() {
-    var off = readJson(OFF_KEY, []);
-    var urls = [];
-    var add = function (u) { if (u && !/modification\.js/.test(u) && urls.indexOf(u) < 0) urls.push(u); };
-    (Lampa.Plugins.get() || []).forEach(function (p) { add(p.url); });
-    (Lampa.Plugins.awaits() || []).forEach(add);
-    off.forEach(add);
-    if (!urls.length) return Lampa.Noty.show('Плагинов пока нет');
-    Lampa.Noty.show('Проверяю плагины…');
-    netCheck = null;
-    online().then(function (net) {
-      if (!net) return Lampa.Noty.show('Нет интернета, проверить плагины сейчас нельзя');
-      Promise.all(urls.map(probePlugin)).then(function (states) { showPlugins(urls, states); });
-    });
-  }
-
-  function showPlugins(urls, states) {
-    var back = Lampa.Controller.enabled().name;
-    var isOff = function (u) { var p = localPlugin(u); return p ? !p.status : readJson(OFF_KEY, []).indexOf(u) >= 0; };
-    var TEXT = { ok: 'Отвечает', gone: 'Ошибка 404: плагина там больше нет', dead: 'Сейчас не отвечает, может заработать позже', broken: 'Код плагина с ошибкой, он не запускается', page: 'Сейчас вместо плагина веб-страница', skip: 'Сайт есть, но проверить его отсюда нельзя' };
-    var broken = urls.filter(function (u, i) { return states[i] === 'gone' && !isOff(u); });
-    var items = [];
-    if (broken.length) items.push({ title: 'Отключить удалённые (ошибка 404): ' + broken.length, subtitle: 'Их можно включить снова здесь же', all: true });
-    urls.forEach(function (u, i) {
-      items.push({ title: pluginName(localPlugin(u), u), subtitle: (isOff(u) ? 'Отключён. ' : '') + TEXT[states[i]] + '. Нажмите, чтобы ' + (isOff(u) ? 'включить' : 'отключить'), url: u });
-    });
-    Lampa.Select.show({
-      title: broken.length ? 'Ошибка 404: ' + broken.length : 'Плагинов с ошибкой 404 нет',
-      items: items,
-      onSelect: function (a) {
-        if (a.all) broken.forEach(pluginOff);
-        else if (isOff(a.url)) pluginOn(a.url);
-        else pluginOff(a.url);
-        Lampa.Controller.toggle(back);
-        Lampa.Noty.show('Готово. Изменения подействуют после перезапуска Зори');
-      },
-      onBack: function () { Lampa.Controller.toggle(back); }
-    });
-  }
-
-  function addPluginCheck() {
-    if (!Lampa.SettingsApi || !Lampa.SettingsApi.addParam) return;
-    Lampa.SettingsApi.addParam({
-      component: 'neo',
-      param: { name: 'neo_plugin_check', type: 'static' },
-      field: { name: 'Проверить плагины', description: 'Покажет, что с каждым плагином. Одним нажатием отключаются только с ошибкой 404' },
-      onRender: function (item) { item.on('hover:enter', checkPlugins); }
-    });
   }
 
   /* ------------------------------------------------------------ film collections on the main screen */
@@ -2272,8 +2186,6 @@
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_autoupdate', 'trigger', null, true, 'Автообновление',
         'Зоря при каждом запуске сама проверяет, скачивает новую версию и предлагает установить'],
-      ['neo_plugin_guard', 'trigger', null, true, 'Отключать удалённые плагины',
-        'Только плагин с ошибкой 404 (файла больше нет) три запуска и больше суток подряд. Остальные не трогает'],
       ['neo_downloads', 'trigger', null, true, 'Загрузки', 'Скачивать фильмы и серии на это устройство, чтобы смотреть без интернета: в карточке «Скачать», в плеере ⤓ или долгим нажатием на файл торрента'],
       // both are shown first in Settings → Плеер; each is prepended, so the torrent one goes in before
       ['neo_voice', 'select', { auto: 'Авто: Google, если работает, иначе встроенный', offline: 'Встроенный (без Google, работает на любой приставке)' }, 'auto',
@@ -2830,9 +2742,7 @@
     watchTorrentsForDownloads();
     watchTorrServerHttp();
     addTorrServerCheck();
-    addPluginCheck();
     addUpdateCheck();
-    watchPluginHealth();
     tellSignedOut();
     addCollections();
     watchFirstScreen();
