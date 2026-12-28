@@ -1607,7 +1607,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122601;
+  var ZORYA_BUILD = 2026122801;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -1660,24 +1660,306 @@
     if (manual) Lampa.Noty.show('Обновление не загрузилось: ' + (st.error || 'ошибка'));
   }
 
-  // asked once the download is ready; never in the middle of a film
+  // The update window: a falling star, «ОНОВЛЕННЯ / ЗОРЯ ТВ», «Установити» on the left, «Скасувати» on
+  // the right. Shown once the download is ready; never in the middle of a film or of typing.
+  // The star is the one on the app's icon: four rays, a ring, two small sparks, the same colours.
+  var UPDATE_ART =
+    '<svg class="neo-upd__sky" viewBox="0 0 760 240" fill="none" aria-hidden="true">' +
+      '<defs>' +
+        '<linearGradient id="nu-tail" x1="20" y1="226" x2="610" y2="106" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5fe0d2" stop-opacity="0"/><stop offset=".35" stop-color="#5fe0d2" stop-opacity=".45"/><stop offset=".7" stop-color="#c7b8ff" stop-opacity=".8"/><stop offset="1" stop-color="#fff1d6"/></linearGradient>' +
+        '<linearGradient id="nu-star" x1="620" y1="22" x2="620" y2="188" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#fff1d6"/><stop offset=".75" stop-color="#c7b8ff"/><stop offset="1" stop-color="#5fe0d2"/></linearGradient>' +
+      '</defs>' +
+      '<g class="neo-upd__fly">' +
+        '<path d="M20 226L604 84L616 126Z" fill="url(#nu-tail)"/>' +
+        '<g stroke-width="5" stroke-linecap="round" opacity=".8">' +
+          '<path d="M150 126L318 85" stroke="#c7b8ff"/><path d="M356 68L500 33" stroke="#fff1d6"/><path d="M330 212L500 171" stroke="#5fe0d2"/>' +
+        '</g>' +
+        '<circle cx="620" cy="105" r="63" stroke="url(#nu-star)" stroke-width="6" opacity=".55"/>' +
+        '<path d="M620 23Q630 95 694 105Q630 115 620 187Q610 115 546 105Q610 95 620 23Z" fill="url(#nu-star)"/>' +
+        '<path d="M686 19Q689 35 705 38Q689 41 686 57Q683 41 667 38Q683 35 686 19Z" fill="#fff8ea"/>' +
+        '<path d="M556 160Q558 170 568 172Q558 174 556 184Q554 174 544 172Q554 170 556 160Z" fill="#7fd6dc"/>' +
+      '</g>' +
+    '</svg>';
+  var UPDATE_TV =
+    '<svg class="neo-upd__tv" viewBox="0 0 92 84" fill="none" role="img" aria-label="ТВ">' +
+      '<path d="M32 4L46 21L60 4" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<rect x="4" y="21" width="84" height="58" rx="12" stroke="currentColor" stroke-width="6"/>' +
+      '<path d="M19 38H43M31 38V63M53 38V63M53 38H64C73 38 73 50 64 50H53M64 50C75 50 75 63 64 63H53" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>';
+
+  function typing() {
+    return /(^| )(search--open|keyboard-input--visible|player--viewing)( |$)/.test(document.body.className) || !!document.querySelector('.neo-upd');
+  }
+
   function offerUpdate(up, v) {
-    try { if (Lampa.Player.opened && Lampa.Player.opened()) return setTimeout(function () { offerUpdate(up, v); }, 60000); } catch (e) {}
-    var enabled = Lampa.Controller.enabled().name;
-    Lampa.Select.show({
-      title: 'Новая версия Зори готова',
-      items: [
-        { title: 'Обновить сейчас', subtitle: v.notes || (up.kind === 'apk' ? 'Android спросит подтверждение установки' : 'Зоря закроется на несколько секунд и откроется снова'), go: true },
-        { title: 'Позже', subtitle: 'Спрошу при следующем запуске' }
-      ],
-      onSelect: function (a) {
-        Lampa.Controller.toggle(enabled);
-        if (!a.go) { Lampa.Storage.set('neo_update_checked', '0'); return; }
-        var r = up.install();
-        if (r === 'permission') Lampa.Noty.show('Разрешите Зоре устанавливать приложения — установка начнётся сама');
-        else if (r !== 'ok') Lampa.Noty.show('Не удалось запустить установку');
+    var film = false;
+    try { film = Lampa.Player.opened && Lampa.Player.opened(); } catch (e) {}
+    if (film || typing()) return setTimeout(function () { offerUpdate(up, v); }, 60000);
+    var back = Lampa.Controller.enabled().name;
+    var box = $('<div class="neo-upd"><div class="neo-upd__center">' + UPDATE_ART +
+      '<div class="neo-upd__title">ОНОВЛЕННЯ</div>' +
+      '<div class="neo-upd__brand"><span>ЗОРЯ</span>' + UPDATE_TV + '</div>' +
+      '<div class="neo-upd__notes"></div></div>' +
+      '<div class="neo-upd__foot"><div class="neo-upd__button neo-upd__button--main selector">Установити</div>' +
+      '<div class="neo-upd__button selector">Скасувати</div></div></div>');
+    var note = box.find('.neo-upd__notes').text(v.notes || '');
+    var buttons = box.find('.neo-upd__button');
+    var chosen = 0;
+
+    // a screen that finishes loading under the window takes the remote for itself: it is taken back
+    var hold = setInterval(function () {
+      var now = Lampa.Controller.enabled().name;
+      if (now === 'neo_update') return;
+      if (now) back = now;
+      Lampa.Controller.toggle('neo_update');
+    }, 250);
+
+    function close() {
+      clearInterval(hold);
+      box.remove();
+      Lampa.Storage.set('neo_update_checked', '0'); // offered again on the next start
+      Lampa.Controller.toggle(back);
+    }
+    buttons.eq(0).on('hover:enter', function () {
+      var r = up.install();
+      if (r === 'permission') note.text('Дозвольте Зорі встановлювати програми: встановлення почнеться саме.');
+      else if (r === 'ok') note.text(up.kind === 'apk' ? 'Підтвердьте встановлення у вікні Android.' : 'Зоря закриється на кілька секунд і відкриється знову.');
+      else note.text('Не вдалося запустити встановлення. Спробуйте ще раз.');
+    });
+    buttons.eq(1).on('hover:enter', close);
+
+    Lampa.Controller.add('neo_update', {
+      toggle: function () {
+        Lampa.Controller.collectionSet(box);
+        Lampa.Controller.collectionFocus(buttons[chosen], box);
       },
-      onBack: function () { Lampa.Controller.toggle(enabled); Lampa.Storage.set('neo_update_checked', '0'); }
+      left: function () { chosen = 0; Lampa.Controller.collectionFocus(buttons[0], box); },
+      right: function () { chosen = 1; Lampa.Controller.collectionFocus(buttons[1], box); },
+      up: function () {},
+      down: function () {},
+      back: close
+    });
+    $('body').append(box);
+    Lampa.Controller.toggle('neo_update');
+  }
+  window.__neoOfferUpdate = offerUpdate;
+
+  /* ------------------------------------------------------------ plugins that no longer work */
+
+  // app.min.js reports for each plugin whether its site answered on this start. A plugin that has failed
+  // on three starts, over at least a day, while the internet itself works, is turned off and named once.
+  // Plugins from the CUB account are only skipped on this device, the account is not changed.
+  var HEALTH_KEY = 'neo_plugin_health';
+  var OFF_KEY = 'neo_plugins_off';
+  var DAY = 24 * 3600 * 1000;
+  var healthSeen = {};
+  var failedNow = {}; // on this start
+  var netCheck = null;
+
+  function readJson(key, empty) {
+    try { return JSON.parse(localStorage.getItem(key)) || empty; } catch (e) { return empty; }
+  }
+
+  // true if the address answers at all (its content is not read, so no CORS is needed)
+  function answers(url) {
+    return new Promise(function (resolve) {
+      if (!window.fetch) return resolve(true);
+      var t = setTimeout(function () { resolve(false); }, 12000);
+      fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(function () { clearTimeout(t); resolve(true); }, function () { clearTimeout(t); resolve(false); });
+    });
+  }
+  function online() {
+    if (!netCheck) netCheck = answers(UPDATE_URL);
+    return netCheck;
+  }
+  function blockedHere(url) { return location.protocol === 'https:' && /^http:/i.test(url); }
+
+  function pluginName(plug, url) {
+    return (plug && plug.name) || String(url).replace(/^https?:\/\//i, '').split(/[?#]/)[0];
+  }
+  function localPlugin(url) {
+    return (Lampa.Plugins.get() || []).filter(function (p) { return p.url === url; })[0];
+  }
+  function pluginOff(url) {
+    var plug = localPlugin(url);
+    if (plug) { plug.status = 0; Lampa.Plugins.save(); }
+    else {
+      var off = readJson(OFF_KEY, []);
+      if (off.indexOf(url) < 0) off.push(url);
+      localStorage.setItem(OFF_KEY, JSON.stringify(off));
+    }
+    forgetHealth(url);
+  }
+  function pluginOn(url) {
+    var plug = localPlugin(url);
+    if (plug) { plug.status = 1; Lampa.Plugins.save(); }
+    localStorage.setItem(OFF_KEY, JSON.stringify(readJson(OFF_KEY, []).filter(function (u) { return u !== url; })));
+    forgetHealth(url);
+  }
+  function forgetHealth(url) {
+    var all = readJson(HEALTH_KEY, {});
+    delete all[url];
+    localStorage.setItem(HEALTH_KEY, JSON.stringify(all));
+  }
+
+  function countFailure(url, why) {
+    if (healthSeen[url]) return;
+    healthSeen[url] = true;
+    var all = readJson(HEALTH_KEY, {});
+    var h = all[url] || { n: 0, first: Date.now() };
+    h.n++;
+    h.why = why;
+    all[url] = h;
+    localStorage.setItem(HEALTH_KEY, JSON.stringify(all));
+    if (h.n < 3 || Date.now() - h.first < DAY || !on('neo_plugin_guard')) return;
+    var name = pluginName(localPlugin(url), url);
+    pluginOff(url);
+    Lampa.Noty.show('Плагин «' + name + '» отключён: он давно не работает. Включить снова: Настройки → Зоря ТВ → Проверить плагины', { time: 9000 });
+  }
+
+  function pluginHealth(note) {
+    var url = note[0], ok = note[1], why = note[2];
+    if (!url || /modification\.js/.test(url)) return;
+    if (ok) { if (!failedNow[url]) forgetHealth(url); return; }
+    failedNow[url] = true;
+    if (blockedHere(url) || /^http(401|402|403|429)$/.test(why)) return; // the site is there, it only refuses
+    online().then(function (net) {
+      if (!net) return;
+      if (why !== 'net') return countFailure(url, why);
+      return probePlugin(url).then(function (state) { if (state === 'dead' || state === 'page') countFailure(url, state); });
+    });
+  }
+
+  function watchPluginHealth() {
+    window.__neoPluginHealth = pluginHealth;
+    (window.__neoHealthQueue || []).forEach(pluginHealth);
+    window.__neoHealthQueue = [];
+  }
+
+  // Settings → Зоря ТВ → «Проверить плагины»: every plugin is asked now, the dead ones go off at one press
+  function probePlugin(url) {
+    return new Promise(function (resolve) {
+      if (blockedHere(url)) return resolve('skip');
+      var done = false;
+      var fallback = function () {
+        if (done) return;
+        done = true;
+        answers(url).then(function (alive) { resolve(alive ? 'ok' : 'dead'); });
+      };
+      var x = new XMLHttpRequest();
+      try {
+        x.open('GET', url, true);
+        x.timeout = 12000;
+        x.onload = function () {
+          if (done) return;
+          done = true;
+          if (/^(401|402|403|429)$/.test(String(x.status))) return resolve('skip');
+          if (x.status >= 400) return resolve('dead');
+          var code = x.responseText || '';
+          if (/^[\s\uFEFF]*<(!|\?xml|html|head|body|script|meta|title|div|center|h1)/i.test(code)) return resolve('page');
+          // only parsed, never run
+          try { new Function(code); } catch (e) { if (e && e.name === 'SyntaxError') return resolve('broken'); }
+          resolve('ok');
+        };
+        x.onerror = x.ontimeout = fallback;
+        x.send(null);
+      } catch (e) { fallback(); }
+    });
+  }
+
+  function checkPlugins() {
+    var off = readJson(OFF_KEY, []);
+    var urls = [];
+    var add = function (u) { if (u && !/modification\.js/.test(u) && urls.indexOf(u) < 0) urls.push(u); };
+    (Lampa.Plugins.get() || []).forEach(function (p) { add(p.url); });
+    (Lampa.Plugins.awaits() || []).forEach(add);
+    off.forEach(add);
+    if (!urls.length) return Lampa.Noty.show('Плагинов пока нет');
+    Lampa.Noty.show('Проверяю плагины…');
+    netCheck = null;
+    online().then(function (net) {
+      if (!net) return Lampa.Noty.show('Нет интернета, проверить плагины сейчас нельзя');
+      Promise.all(urls.map(probePlugin)).then(function (states) { showPlugins(urls, states); });
+    });
+  }
+
+  function showPlugins(urls, states) {
+    var back = Lampa.Controller.enabled().name;
+    var isOff = function (u) { var p = localPlugin(u); return p ? !p.status : readJson(OFF_KEY, []).indexOf(u) >= 0; };
+    var TEXT = { ok: 'Отвечает', dead: 'Не отвечает', broken: 'Код плагина с ошибкой, он не запускается', page: 'Вместо плагина — веб-страница, плагина там больше нет', skip: 'Сайт есть, но проверить его отсюда нельзя' };
+    var broken = urls.filter(function (u, i) { return /^(dead|page|broken)$/.test(states[i]) && !isOff(u); });
+    var items = [];
+    if (broken.length) items.push({ title: 'Отключить неработающие: ' + broken.length, subtitle: 'Их можно включить снова здесь же', all: true });
+    urls.forEach(function (u, i) {
+      items.push({ title: pluginName(localPlugin(u), u), subtitle: (isOff(u) ? 'Отключён. ' : '') + TEXT[states[i]] + '. Нажмите, чтобы ' + (isOff(u) ? 'включить' : 'отключить'), url: u });
+    });
+    Lampa.Select.show({
+      title: broken.length ? 'Не работают: ' + broken.length : 'Все включённые плагины отвечают',
+      items: items,
+      onSelect: function (a) {
+        if (a.all) broken.forEach(pluginOff);
+        else if (isOff(a.url)) pluginOn(a.url);
+        else pluginOff(a.url);
+        Lampa.Controller.toggle(back);
+        Lampa.Noty.show('Готово. Изменения подействуют после перезапуска Зори');
+      },
+      onBack: function () { Lampa.Controller.toggle(back); }
+    });
+  }
+
+  function addPluginCheck() {
+    if (!Lampa.SettingsApi || !Lampa.SettingsApi.addParam) return;
+    Lampa.SettingsApi.addParam({
+      component: 'neo',
+      param: { name: 'neo_plugin_check', type: 'static' },
+      field: { name: 'Проверить плагины', description: 'Покажет, какие плагины не работают, и отключит их одним нажатием' },
+      onRender: function (item) { item.on('hover:enter', checkPlugins); }
+    });
+  }
+
+  /* ------------------------------------------------------------ film collections on the main screen */
+
+  function daysAgo(n) {
+    var d = new Date(Date.now() - n * DAY);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  // Each one is a TMDB selection with its own switch in Settings → Ряды; [name, uk, ru, query, only-if]
+  var COLLECTIONS = [
+    ['neo_c_xmas', 'Різдвяні та новорічні', 'Рождественские и новогодние', function () { return 'discover/movie?with_keywords=207317&vote_count.gte=300&sort_by=popularity.desc'; },
+      function () { var m = new Date().getMonth(), d = new Date().getDate(); return m === 11 || (m === 0 && d <= 14); }],
+    ['neo_c_digital', 'Вже вийшли в хорошій якості', 'Уже вышли в хорошем качестве', function () { return 'discover/movie?with_release_type=4&release_date.gte=' + daysAgo(100) + '&release_date.lte=' + daysAgo(0) + '&vote_count.gte=30&sort_by=popularity.desc'; }],
+    ['neo_c_ukraine', 'Українське кіно', 'Украинское кино', function () { return 'discover/movie?with_original_language=uk&vote_count.gte=10&sort_by=popularity.desc'; }],
+    ['neo_c_family', 'Мультфільми для всієї родини', 'Мультфильмы для всей семьи', function () { return 'discover/movie?with_genres=16,10751&vote_count.gte=500&sort_by=popularity.desc'; }],
+    ['neo_c_mini', 'Мінісеріали на вихідні', 'Мини-сериалы на выходные', function () { return 'discover/tv?with_type=2&vote_count.gte=200&vote_average.gte=7.5&sort_by=popularity.desc'; }],
+    ['neo_c_true', 'Засновано на реальних подіях', 'Основано на реальных событиях', function () { return 'discover/movie?with_keywords=9672&vote_count.gte=1000&vote_average.gte=7&sort_by=popularity.desc'; }],
+    ['neo_c_korea', 'Корейські серіали', 'Корейские сериалы', function () { return 'discover/tv?with_original_language=ko&with_genres=18&vote_count.gte=100&sort_by=popularity.desc'; }],
+    ['neo_c_anime', 'Аніме', 'Аниме', function () { return 'discover/tv?with_original_language=ja&with_genres=16&vote_count.gte=200&sort_by=popularity.desc'; }]
+  ];
+
+  function addCollections() {
+    if (!Lampa.ContentRows || !Lampa.ContentRows.add) return;
+    var uk = Lampa.Storage.get('language', 'ru') === 'uk';
+    COLLECTIONS.forEach(function (c, i) {
+      if (c[4] && !c[4]()) return;
+      var title = uk ? c[1] : c[2];
+      Lampa.ContentRows.add({
+        name: c[0],
+        title: title,
+        index: 4 + i * 2, // between Lampa's own rows, below the first screen
+        screen: ['main'],
+        call: function () {
+          return function (call) {
+            var tmdb = Lampa.Api && Lampa.Api.sources && Lampa.Api.sources.tmdb;
+            if (!tmdb || !tmdb.get) return call();
+            tmdb.get(c[3](), {}, function (json) {
+              if (!json || !json.results || json.results.length < 5) return call();
+              json.title = title;
+              call(json);
+            }, function () { call(); }, { life: 60 * 24 * 2 });
+          };
+        }
+      });
     });
   }
 
@@ -1902,6 +2184,8 @@
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_autoupdate', 'trigger', null, true, 'Автообновление',
         'Зоря сама скачивает новую версию и предлагает установить. Включите, чтобы проверить сейчас. Сборка ' + ZORYA_BUILD],
+      ['neo_plugin_guard', 'trigger', null, true, 'Отключать неработающие плагины',
+        'Плагин, сайт которого не отвечает больше суток и трёх запусков подряд, отключается сам'],
       ['neo_downloads', 'trigger', null, true, 'Загрузки', 'Скачивать фильмы и серии на это устройство, чтобы смотреть без интернета: в карточке «Скачать», в плеере ⤓ или долгим нажатием на файл торрента'],
       // both are shown first in Settings → Плеер; each is prepended, so the torrent one goes in before
       ['neo_voice', 'select', { auto: 'Авто: Google, если работает, иначе встроенный', offline: 'Встроенный (без Google, работает на любой приставке)' }, 'auto',
@@ -2458,6 +2742,9 @@
     watchTorrentsForDownloads();
     watchTorrServerHttp();
     addTorrServerCheck();
+    addPluginCheck();
+    watchPluginHealth();
+    addCollections();
     watchFirstScreen();
     // new version: a check a little after the start and then every 6 hours
     setTimeout(function () { checkUpdate(false); }, 30000);
