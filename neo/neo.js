@@ -1607,7 +1607,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122801;
+  var ZORYA_BUILD = 2026122802;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -1828,6 +1828,15 @@
       if (why !== 'net') return countFailure(url, why);
       return probePlugin(url).then(function (state) { if (state === 'dead' || state === 'page') countFailure(url, state); });
     });
+  }
+
+  // CUB ended this device's sign-in (app.min.js, logoff): without a word it looked as if everything was deleted
+  function tellSignedOut() {
+    if (!localStorage.getItem('neo_signed_out')) return;
+    localStorage.removeItem('neo_signed_out');
+    if (Lampa.Account && Lampa.Account.Permit && Lampa.Account.Permit.token) return;
+    var uk = Lampa.Storage.get('language', 'ru') === 'uk';
+    Lampa.Noty.show(uk ? 'CUB вийшов з акаунта на цьому пристрої. Плагіни й закладки не видалені: увійдіть знову в Налаштування → Синхронізація' : 'CUB вышел из аккаунта на этом устройстве. Плагины и закладки не удалены: войдите снова в Настройки → Синхронизация', { time: 15000 });
   }
 
   function watchPluginHealth() {
@@ -2744,6 +2753,7 @@
     addTorrServerCheck();
     addPluginCheck();
     watchPluginHealth();
+    tellSignedOut();
     addCollections();
     watchFirstScreen();
     // new version: a check a little after the start and then every 6 hours

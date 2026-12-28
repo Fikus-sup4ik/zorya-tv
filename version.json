@@ -1,6 +1,6 @@
 {
-  "build": 2026122801,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "66902c617dc47ee6edfcb41452a46d59408662a6f7ecbef331f33f4374cbde56" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "861f2c958a1f02176eebe6c3ba00681b3cfcf46bd80e4647b48ca0755f2de9e3" },
-  "notes": "Свежая Lampa 3.5.7, меньше ошибок при запуске, новые подборки, кнопка закрытия настроек на телефоне"
+  "build": 2026122802,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "034906dd27f623d818c8fdc323d58269201d41adcdfa5eef026b9f083d7ea095" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "714a246f3735816e933a60a11324371e69848c4ff0cd1714626e8f326eec6dfa" },
+  "notes": "Исправлено: плагины из аккаунта CUB снова запускаются сразу, импорт бэкапа больше не выбрасывает из аккаунта"
 }
