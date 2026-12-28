@@ -1607,7 +1607,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122802;
+  var ZORYA_BUILD = 2026122803;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -1623,41 +1623,102 @@
       status: function () { return get('update-status'); }, install: function () { return get('update-install'); } };
   }
 
-  var updBusy = false;
-  function checkUpdate(manual) {
-    var up = updater();
-    if (!up || updBusy) { if (manual && !up) Lampa.Noty.show('Обновление доступно в приложении Зоря ТВ для Android и Windows'); return; }
-    if (!manual) {
-      if (!on('neo_autoupdate')) return;
-      var last = parseInt(Lampa.Storage.get('neo_update_checked', '0'), 10) || 0;
-      if (Date.now() - last < 6 * 3600 * 1000) return;
-    }
+  // Asked on every start and every hour: the answer is a few hundred bytes. (Once it was asked at most
+  // every 6 hours, and a new version published in between was not offered on later starts.)
+  var UPDATE_URLS = [UPDATE_URL, 'https://zorya-tv.pages.dev/version.json'];
+  var updBusy = false;    // a check or a download is going on
+  var updManual = false;  // somebody pressed the button and waits for an answer
+  var updDeclined = 0;    // the build put off with «Скасувати», not offered again until the next start
+  var updRetries = 0;
+  var updLine = null;     // the button's description in the settings, shows what is going on
+
+  function T(uk, ru) { return Lampa.Storage.get('language', 'ru') === 'uk' ? uk : ru; }
+
+  function updSay(text, quiet) {
+    if (updLine) updLine.text(text);
+    if (updManual && !quiet) Lampa.Noty.show(text);
+  }
+
+  function getVersion(n, done) {
+    if (n >= UPDATE_URLS.length) return done(null);
     var x = new XMLHttpRequest();
-    x.open('GET', UPDATE_URL + '?t=' + Date.now(), true);
-    x.timeout = 15000;
+    var over = false;
+    var next = function () { if (!over) { over = true; getVersion(n + 1, done); } };
+    x.open('GET', UPDATE_URLS[n] + '?t=' + Date.now(), true);
+    x.timeout = 12000;
     x.onload = function () {
       var v = null;
       try { v = JSON.parse(x.responseText); } catch (e) {}
-      if (!v || !v.build) { if (manual) Lampa.Noty.show('Не удалось проверить обновления'); return; }
-      Lampa.Storage.set('neo_update_checked', String(Date.now()));
-      var f = v[up.kind];
-      if (!(v.build > ZORYA_BUILD) || !f || !f.url || !f.sha256) { if (manual) Lampa.Noty.show('У вас последняя версия Зори'); return; }
-      if (!up.start(f.url, f.sha256)) { if (manual) Lampa.Noty.show('Не удалось начать обновление'); return; }
-      updBusy = true;
-      if (manual) Lampa.Noty.show('Загружаю новую версию Зори…');
-      waitUpdate(up, v, manual);
+      if (x.status !== 200 || !v || !v.build) return next();
+      if (!over) { over = true; done(v); }
     };
-    x.onerror = x.ontimeout = function () { if (manual) Lampa.Noty.show('Нет связи с сервером обновлений'); };
+    x.onerror = x.ontimeout = next;
     x.send(null);
   }
 
-  function waitUpdate(up, v, manual) {
+  function checkUpdate(manual) {
+    var up = updater();
+    if (manual) updManual = true;
+    else if (!up || !on('neo_autoupdate')) return;
+    if (updBusy) return;
+    updBusy = true;
+    updSay(T('Перевіряю оновлення…', 'Проверяю обновления…'));
+    getVersion(0, function (v) {
+      updBusy = false;
+      if (!v) { updSay(T('Немає зв’язку із сервером оновлень. Перевірте інтернет', 'Нет связи с сервером обновлений. Проверьте интернет')); updManual = false; return; }
+      if (!(v.build > ZORYA_BUILD)) { updSay(T('У вас остання версія Зорі: ', 'У вас последняя версия Зори: ') + ZORYA_BUILD); updManual = false; return; }
+      var f = up && v[up.kind];
+      if (!up) {
+        updSay(window.__TAURI_INTERNALS__ ? T('Є нова версія ', 'Есть новая версия ') + v.build + T('. На цьому пристрої її треба встановити вручну', '. На этом устройстве её нужно установить вручную')
+          : T('Є нова версія ', 'Есть новая версия ') + v.build + T('. Закрийте й відкрийте Зорю: вона оновиться сама', '. Закройте и откройте Зорю: она обновится сама'));
+        updManual = false;
+        return;
+      }
+      if (!manual && v.build === updDeclined) return;
+      if (!f || !f.url || !f.sha256 || !up.start(f.url, f.sha256)) { updSay(T('Не вдалося почати завантаження', 'Не удалось начать загрузку')); updManual = false; return; }
+      updBusy = true;
+      var found = T('Є нова версія ', 'Есть новая версия ') + v.build + T(', завантажую…', ', загружаю…');
+      updSay(found, true);
+      if (updRetries === 0 || updManual) Lampa.Noty.show(found);
+      waitUpdate(up, v, 0);
+    });
+  }
+
+  function waitUpdate(up, v, shown) {
     var st = {};
     try { st = JSON.parse(up.status() || '{}'); } catch (e) {}
-    if (st.state === 'loading') return setTimeout(function () { waitUpdate(up, v, manual); }, 2000);
+    if (st.state === 'loading') {
+      var pct = st.pct || 0;
+      updSay(T('Завантажую нову версію: ', 'Загружаю новую версию: ') + pct + '%', !(pct >= shown + 25));
+      if (pct >= shown + 25) shown = pct;
+      return setTimeout(function () { waitUpdate(up, v, shown); }, 1500);
+    }
     updBusy = false;
-    if (st.state === 'ready') return offerUpdate(up, v);
-    if (manual) Lampa.Noty.show('Обновление не загрузилось: ' + (st.error || 'ошибка'));
+    if (st.state === 'ready') {
+      updSay(T('Нова версія завантажена', 'Новая версия загружена'), true);
+      updManual = false;
+      updRetries = 0;
+      return offerUpdate(up, v);
+    }
+    updSay(T('Оновлення не завантажилось: ', 'Обновление не загрузилось: ') + (st.error || T('помилка', 'ошибка')));
+    updManual = false;
+    // the connection broke: tried again by itself, a few times
+    if (updRetries < 3) { updRetries++; setTimeout(function () { checkUpdate(false); }, 120000 * updRetries); }
+  }
+
+  // Settings → Зоря ТВ, the first line
+  function addUpdateCheck() {
+    if (!Lampa.SettingsApi || !Lampa.SettingsApi.addParam) return;
+    Lampa.SettingsApi.addParam({
+      component: 'neo',
+      prepend: true,
+      param: { name: 'neo_update_check', type: 'static' },
+      field: { name: T('Перевірити оновлення', 'Проверить обновления'), description: T('Ваша версія: ', 'Ваша версия: ') + ZORYA_BUILD },
+      onRender: function (item) {
+        updLine = item.find('.settings-param__descr');
+        item.on('hover:enter', function () { checkUpdate(true); });
+      }
+    });
   }
 
   // The update window: a falling star, «ОНОВЛЕННЯ / ЗОРЯ ТВ», «Установити» on the left, «Скасувати» on
@@ -1692,6 +1753,7 @@
   }
 
   function offerUpdate(up, v) {
+    if (document.querySelector('.neo-upd')) return;
     var film = false;
     try { film = Lampa.Player.opened && Lampa.Player.opened(); } catch (e) {}
     if (film || typing()) return setTimeout(function () { offerUpdate(up, v); }, 60000);
@@ -1717,7 +1779,7 @@
     function close() {
       clearInterval(hold);
       box.remove();
-      Lampa.Storage.set('neo_update_checked', '0'); // offered again on the next start
+      updDeclined = v.build; // offered again on the next start, or by the button
       Lampa.Controller.toggle(back);
     }
     buttons.eq(0).on('hover:enter', function () {
@@ -2192,7 +2254,7 @@
       ['neo_local_bookmarks', 'trigger', null, true, 'Закладки на устройстве',
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_autoupdate', 'trigger', null, true, 'Автообновление',
-        'Зоря сама скачивает новую версию и предлагает установить. Включите, чтобы проверить сейчас. Сборка ' + ZORYA_BUILD],
+        'Зоря при каждом запуске сама проверяет, скачивает новую версию и предлагает установить'],
       ['neo_plugin_guard', 'trigger', null, true, 'Отключать неработающие плагины',
         'Плагин, сайт которого не отвечает больше суток и трёх запусков подряд, отключается сам'],
       ['neo_downloads', 'trigger', null, true, 'Загрузки', 'Скачивать фильмы и серии на это устройство, чтобы смотреть без интернета: в карточке «Скачать», в плеере ⤓ или долгим нажатием на файл торрента'],
@@ -2752,13 +2814,14 @@
     watchTorrServerHttp();
     addTorrServerCheck();
     addPluginCheck();
+    addUpdateCheck();
     watchPluginHealth();
     tellSignedOut();
     addCollections();
     watchFirstScreen();
     // new version: a check a little after the start and then every 6 hours
-    setTimeout(function () { checkUpdate(false); }, 30000);
-    setInterval(function () { checkUpdate(false); }, 6 * 3600 * 1000 + 60000);
+    setTimeout(function () { checkUpdate(false); }, 12000);
+    setInterval(function () { checkUpdate(false); }, 3600 * 1000);
     applyTurbo();
     applyLook();
     watchCards();
