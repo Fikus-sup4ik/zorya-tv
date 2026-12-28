@@ -1,6 +1,6 @@
 {
-  "build": 2026122803,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "27a7ab0e87fbcb3f9fd907394565a5173e68c3ac15208bb61c5d92b63152568a" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "d630877d3c7c099d918a2f18b07a8b3f54a2fdd6a16a34daf2afb8924b15f4ca" },
-  "notes": "Плагины из аккаунта CUB запускаются сразу, импорт бэкапа не выбрасывает из аккаунта, новая кнопка «Проверить обновления»"
+  "build": 2026122804,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "68afb47f6863f750834fe0722d9193e9eed49dc413de8ae40c316d71d80972c2" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "a4119a95ab8b8b13c70bf10505ecd3d44539811ca8f5e172d3f37385dabbd3bc" },
+  "notes": "Плагины из аккаунта CUB запускаются сразу, новая кнопка «Проверить обновления», обновление больше не качается заново при каждом запуске"
 }
