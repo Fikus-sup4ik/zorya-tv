@@ -1711,7 +1711,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122807;
+  var ZORYA_BUILD = 2026122808;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -1811,6 +1811,26 @@
   }
 
   // Settings → Зоря ТВ, the first line
+  // next to the version: how many plugins run, and which do not and why
+  function pluginLine() {
+    var state = window.__neoPlugins || {};
+    var all = (Lampa.Plugins.awaits() || []).filter(function (u) { return !/modification\.js/.test(u); });
+    if (!all.length) return '';
+    var name = function (u) { return String(u).split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop(); };
+    var good = 0, net = [], bad = [], wait = 0;
+    all.forEach(function (u) {
+      if (state[u] === 'ok') good++;
+      else if (state[u] === 'net') net.push(name(u));
+      else if (state[u]) bad.push(name(u) + ' (' + state[u].replace(/^Uncaught /, '').slice(0, 60) + ')');
+      else wait++;
+    });
+    var cut = function (list) { return list.slice(0, 4).join(', ') + (list.length > 4 ? '…' : ''); };
+    return '. ' + T('Плагіни: запущено ', 'Плагины: запущено ') + good + T(' із ', ' из ') + all.length +
+      (wait ? T(', ще запускаються: ', ', ещё запускаются: ') + wait : '') +
+      (net.length ? T(', не завантажились: ', ', не загрузились: ') + cut(net) : '') +
+      (bad.length ? T(', помилка в: ', ', ошибка в: ') + cut(bad) : '');
+  }
+
   function addUpdateCheck() {
     if (!Lampa.SettingsApi || !Lampa.SettingsApi.addParam) return;
     Lampa.SettingsApi.addParam({
@@ -1820,6 +1840,7 @@
       field: { name: T('Перевірити оновлення', 'Проверить обновления'), description: T('Ваша версія: ', 'Ваша версия: ') + ZORYA_BUILD },
       onRender: function (item) {
         updLine = item.find('.settings-param__descr');
+        updLine.text(T('Ваша версія: ', 'Ваша версия: ') + ZORYA_BUILD + pluginLine());
         item.on('hover:enter', function () { checkUpdate(true); });
       }
     });

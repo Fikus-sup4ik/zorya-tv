@@ -1,6 +1,6 @@
 {
-  "build": 2026122807,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "8b2355c44567849fa65bc15ea98b4a367558864bbbc5958270f9f4d097b48e63" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "2e8f6e6753ff2ad0bc3e3f1ad07b7e1905f56e9ba2a3c664fbd2ba29e8142c98" },
-  "notes": "Плагины, вход и настройки больше не пропадают после перезапуска. Автоотключение плагинов убрано"
+  "build": 2026122808,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "f87ad4ee2b4a6ed08f26a2768da08756ebaabd30ca472c81f92aa4d6edd7e51c" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "ae73822cb61a228aceab0202741cbf2fe173b1118257f4d59537a2a23382e3d5" },
+  "notes": "Исправлен запуск плагинов: один сбой больше не останавливает остальные. Рядом с версией видно, сколько плагинов запущено"
 }
