@@ -1711,7 +1711,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122808;
+  var ZORYA_BUILD = 2026122809;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -1815,7 +1815,8 @@
   function pluginLine() {
     var state = window.__neoPlugins || {};
     var all = (Lampa.Plugins.awaits() || []).filter(function (u) { return !/modification\.js/.test(u); });
-    if (!all.length) return '';
+    var off = offPlugins().length;
+    if (!all.length && !off) return '';
     var name = function (u) { return String(u).split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop(); };
     var good = 0, net = [], bad = [], wait = 0;
     all.forEach(function (u) {
@@ -1826,6 +1827,7 @@
     });
     var cut = function (list) { return list.slice(0, 4).join(', ') + (list.length > 4 ? '…' : ''); };
     return '. ' + T('Плагіни: запущено ', 'Плагины: запущено ') + good + T(' із ', ' из ') + all.length +
+      (off ? T(', вимкнено: ', ', выключено: ') + off : '') +
       (wait ? T(', ще запускаються: ', ', ещё запускаются: ') + wait : '') +
       (net.length ? T(', не завантажились: ', ', не загрузились: ') + cut(net) : '') +
       (bad.length ? T(', помилка в: ', ', ошибка в: ') + cut(bad) : '');
@@ -1874,7 +1876,7 @@
     '</svg>';
 
   function typing() {
-    return /(^| )(search--open|keyboard-input--visible|player--viewing)( |$)/.test(document.body.className) || !!document.querySelector('.neo-upd');
+    return /(^| )(search--open|keyboard-input--visible|player--viewing|selectbox--open)( |$)/.test(document.body.className) || !!document.querySelector('.neo-upd');
   }
 
   function offerUpdate(up, v) {
@@ -1938,6 +1940,94 @@
     if (Lampa.Account && Lampa.Account.Permit && Lampa.Account.Permit.token) return;
     var uk = Lampa.Storage.get('language', 'ru') === 'uk';
     Lampa.Noty.show(uk ? 'CUB вийшов з акаунта на цьому пристрої. Плагіни й закладки не видалені: увійдіть знову в Налаштування → Синхронізація' : 'CUB вышел из аккаунта на этом устройстве. Плагины и закладки не удалены: войдите снова в Настройки → Синхронизация', { time: 15000 });
+  }
+
+  /* ------------------------------------------------------------ plugins left switched off */
+
+  // Builds 2026122801–06 had «Отключить неработающие»: it wrote status 0 into the person's own list, also for
+  // plugins whose site only did not answer at that moment. Build 07 removed the button but not what it had
+  // written: the plugins stayed in «Расширения» and never ran. Nothing tells them from the ones switched off
+  // on purpose, so it is asked, once; those switched off by hand (app.min.js, Extension) are not asked about.
+  var OFF_MINE = 'neo_plugins_off_mine';
+
+  function offMine() {
+    try { var a = JSON.parse(localStorage.getItem(OFF_MINE) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function setOffMine(list) { try { localStorage.setItem(OFF_MINE, JSON.stringify(list)); } catch (e) {} }
+
+  window.__neoPluginToggled = function (url, status) {
+    var list = offMine().filter(function (u) { return u !== url; });
+    if (!Number(status)) list.push(url);
+    setOffMine(list);
+  };
+
+  function offPlugins() {
+    return (Lampa.Plugins.get() || []).filter(function (p) { return p && p.url && !Number(p.status); });
+  }
+
+  function turnPluginsOn() {
+    offPlugins().forEach(function (p) { p.status = 1; });
+    Lampa.Plugins.save();
+    setOffMine([]);
+    Lampa.Noty.show(T('Плагіни увімкнено, Зоря перезапускається…', 'Плагины включены, Зоря перезапускается…'));
+    setTimeout(function () { location.reload(); }, 1200);
+  }
+
+  function showOffPlugins(list) {
+    var back = Lampa.Controller.enabled().name;
+    var names = list.map(function (p) { return p.name || String(p.url).replace(/^https?:\/\//i, '').split(/[?#]/)[0]; });
+    // a screen that finishes loading under the window takes the remote for itself: it is taken back
+    var hold = setInterval(function () {
+      var now = Lampa.Controller.enabled().name;
+      if (now === 'select' || !/selectbox--open/.test(document.body.className)) return;
+      if (now) back = now;
+      Lampa.Controller.toggle('select');
+    }, 250);
+    var close = function () { clearInterval(hold); Lampa.Controller.toggle(back); };
+    Lampa.Select.show({
+      title: T('Вимкнено плагінів: ', 'Выключено плагинов: ') + list.length,
+      items: [
+        { title: T('Увімкнути всі', 'Включить все'), subtitle: names.slice(0, 6).join(', ') + (names.length > 6 ? '…' : ''), on: true },
+        { title: T('Залишити вимкненими', 'Оставить выключенными'), subtitle: T('Їх можна увімкнути в «Розширення»', 'Их можно включить в «Расширения»') }
+      ],
+      onSelect: function (a) {
+        close();
+        if (a.on) turnPluginsOn();
+        else setOffMine(offPlugins().map(function (p) { return p.url; }));
+      },
+      onBack: close
+    });
+  }
+
+  function askOffPlugins() {
+    var t0 = Date.now();
+    var timer = setInterval(function () {
+      var mine = offMine();
+      var list = offPlugins().filter(function (p) { return mine.indexOf(p.url) < 0; });
+      if (!list.length || Date.now() - t0 > 600000) return clearInterval(timer);
+      var name = Lampa.Controller.enabled().name;
+      if (typing() || !name || /^(settings|select|modal|player|keyboard|search|neo_update)/.test(name)) return;
+      if (!document.querySelector('.card') && Date.now() - t0 < 15000) return;
+      clearInterval(timer);
+      showOffPlugins(list);
+    }, 1000);
+  }
+
+  function addPluginsOn() {
+    if (!Lampa.SettingsApi || !Lampa.SettingsApi.addParam) return;
+    Lampa.SettingsApi.addParam({
+      component: 'neo',
+      param: { name: 'neo_plugins_on', type: 'static' },
+      field: { name: T('Увімкнути всі плагіни', 'Включить все плагины'), description: ' ' },
+      onRender: function (item) {
+        var n = offPlugins().length;
+        item.find('.settings-param__descr').text(n ? T('Вимкнено: ', 'Выключено: ') + n : T('Вимкнених немає', 'Выключенных нет'));
+        item.on('hover:enter', function () {
+          if (offPlugins().length) turnPluginsOn();
+          else Lampa.Noty.show(T('Усі плагіни вже увімкнено', 'Все плагины уже включены'));
+        });
+      }
+    });
   }
 
   /* ------------------------------------------------------------ film collections on the main screen */
@@ -2763,11 +2853,13 @@
     watchTorrentsForDownloads();
     watchTorrServerHttp();
     addTorrServerCheck();
+    addPluginsOn();
     addUpdateCheck();
     tellSignedOut();
+    askOffPlugins();
     addCollections();
     watchFirstScreen();
-    // new version: a check a little after the start and then every 6 hours
+    // new version: a check a little after the start and then every hour
     setTimeout(function () { checkUpdate(false); }, 25000); // after the start and its plugins
     setInterval(function () { checkUpdate(false); }, 3600 * 1000);
     applyTurbo();
