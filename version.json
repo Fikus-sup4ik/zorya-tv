@@ -1,6 +1,6 @@
 {
-  "build": 2026122805,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "8aa9e46051bfc03e9050047c36459b22f0621e6d8267ebb0fcb97ec44e07c266" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "e22273f3f89900756299ddd84e6250875645054a414634c09c4867d6c4b2f3cc" },
-  "notes": "Отключаются только удалённые плагины (ошибка 404), отключённые раньше плагины CUB возвращаются сами"
+  "build": 2026122806,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "ff09456bca10fcca9a35324c9f38e0d5f27d7fb84f1a205e1bbd9282cf796e46" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "2aa19da7ee4a061b4a6f8d0395879694db82886f6b6baca1d85fabca251128a1" },
+  "notes": "Бэкап: новый пункт «Вернуть только плагины», импорт больше не стирает плагины и показывает, сколько их в копии"
 }
