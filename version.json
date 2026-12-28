@@ -1,6 +1,6 @@
 {
-  "build": 2026122804,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "68afb47f6863f750834fe0722d9193e9eed49dc413de8ae40c316d71d80972c2" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "a4119a95ab8b8b13c70bf10505ecd3d44539811ca8f5e172d3f37385dabbd3bc" },
-  "notes": "Плагины из аккаунта CUB запускаются сразу, новая кнопка «Проверить обновления», обновление больше не качается заново при каждом запуске"
+  "build": 2026122805,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "8aa9e46051bfc03e9050047c36459b22f0621e6d8267ebb0fcb97ec44e07c266" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "e22273f3f89900756299ddd84e6250875645054a414634c09c4867d6c4b2f3cc" },
+  "notes": "Отключаются только удалённые плагины (ошибка 404), отключённые раньше плагины CUB возвращаются сами"
 }

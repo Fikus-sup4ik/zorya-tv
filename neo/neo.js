@@ -1607,7 +1607,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122804;
+  var ZORYA_BUILD = 2026122805;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)
@@ -1876,21 +1876,35 @@
     if (h.n < 3 || Date.now() - h.first < DAY || !on('neo_plugin_guard')) return;
     var name = pluginName(localPlugin(url), url);
     pluginOff(url);
-    Lampa.Noty.show('Плагин «' + name + '» отключён: он давно не работает. Включить снова: Настройки → Зоря ТВ → Проверить плагины', { time: 9000 });
+    Lampa.Noty.show('Плагин «' + name + '» отключён: ошибка 404, его там больше нет. Включить снова: Настройки → Зоря ТВ → Проверить плагины', { time: 9000 });
   }
+
+  // Only a file that is really gone (404, 410) counts. A site that is slow, asleep, blocked by the provider
+  // or shows a web page today may be back tomorrow: such a plugin is never touched.
+  function goneAnswer(why) { return /^http(404|410)$/.test(why); }
 
   function pluginHealth(note) {
     var url = note[0], ok = note[1], why = note[2];
     if (!url || /modification\.js/.test(url)) return;
     if (ok) { if (!failedNow[url]) forgetHealth(url); return; }
     failedNow[url] = true;
-    if (blockedHere(url) || /^http(401|402|403|429)$/.test(why)) return; // the site is there, it only refuses
+    if (goneAnswer(why)) return countFailure(url, why);
+    if (why !== 'net' || blockedHere(url)) return;
+    // a <script> does not say why it failed: the address is asked once more
     online().then(function (net) {
-      if (!net) return;
-      if (why !== 'net') return countFailure(url, why);
-      return probePlugin(url).then(function (state) { if (state === 'dead' || state === 'page') countFailure(url, state); });
+      if (net) probePlugin(url).then(function (state) { if (state === 'gone') countFailure(url, 'http404'); });
     });
   }
+
+  // Builds 2026122801–04 could skip CUB plugins whose site only did not answer for a while: they come back once
+  // (done here, while neo.js loads: Lampa reads the list right after)
+  try {
+    if (!localStorage.getItem('neo_plugins_returned')) {
+      localStorage.removeItem(HEALTH_KEY);
+      localStorage.removeItem(OFF_KEY);
+      localStorage.setItem('neo_plugins_returned', '1');
+    }
+  } catch (e) {}
 
   // CUB ended this device's sign-in (app.min.js, logoff): without a word it looked as if everything was deleted
   function tellSignedOut() {
@@ -1910,7 +1924,9 @@
   // Settings → Зоря ТВ → «Проверить плагины»: every plugin is asked now, the dead ones go off at one press
   function probePlugin(url) {
     return new Promise(function (resolve) {
-      if (blockedHere(url)) return resolve('skip');
+      if (blockedHere(url) || /\{storage_/.test(url)) return resolve('skip');
+      // CUB's old addresses: asked where Lampa itself loads them from
+      if (Lampa.Utils.fixMirrorLink) url = Lampa.Utils.fixMirrorLink(url.replace('cub.watch', Lampa.Manifest.cub_domain));
       var done = false;
       var fallback = function () {
         if (done) return;
@@ -1925,6 +1941,7 @@
           if (done) return;
           done = true;
           if (/^(401|402|403|429)$/.test(String(x.status))) return resolve('skip');
+          if (x.status === 404 || x.status === 410) return resolve('gone');
           if (x.status >= 400) return resolve('dead');
           var code = x.responseText || '';
           if (/^[\s\uFEFF]*<(!|\?xml|html|head|body|script|meta|title|div|center|h1)/i.test(code)) return resolve('page');
@@ -1957,15 +1974,15 @@
   function showPlugins(urls, states) {
     var back = Lampa.Controller.enabled().name;
     var isOff = function (u) { var p = localPlugin(u); return p ? !p.status : readJson(OFF_KEY, []).indexOf(u) >= 0; };
-    var TEXT = { ok: 'Отвечает', dead: 'Не отвечает', broken: 'Код плагина с ошибкой, он не запускается', page: 'Вместо плагина — веб-страница, плагина там больше нет', skip: 'Сайт есть, но проверить его отсюда нельзя' };
-    var broken = urls.filter(function (u, i) { return /^(dead|page|broken)$/.test(states[i]) && !isOff(u); });
+    var TEXT = { ok: 'Отвечает', gone: 'Ошибка 404: плагина там больше нет', dead: 'Сейчас не отвечает, может заработать позже', broken: 'Код плагина с ошибкой, он не запускается', page: 'Сейчас вместо плагина веб-страница', skip: 'Сайт есть, но проверить его отсюда нельзя' };
+    var broken = urls.filter(function (u, i) { return states[i] === 'gone' && !isOff(u); });
     var items = [];
-    if (broken.length) items.push({ title: 'Отключить неработающие: ' + broken.length, subtitle: 'Их можно включить снова здесь же', all: true });
+    if (broken.length) items.push({ title: 'Отключить удалённые (ошибка 404): ' + broken.length, subtitle: 'Их можно включить снова здесь же', all: true });
     urls.forEach(function (u, i) {
       items.push({ title: pluginName(localPlugin(u), u), subtitle: (isOff(u) ? 'Отключён. ' : '') + TEXT[states[i]] + '. Нажмите, чтобы ' + (isOff(u) ? 'включить' : 'отключить'), url: u });
     });
     Lampa.Select.show({
-      title: broken.length ? 'Не работают: ' + broken.length : 'Все включённые плагины отвечают',
+      title: broken.length ? 'Ошибка 404: ' + broken.length : 'Плагинов с ошибкой 404 нет',
       items: items,
       onSelect: function (a) {
         if (a.all) broken.forEach(pluginOff);
@@ -1983,7 +2000,7 @@
     Lampa.SettingsApi.addParam({
       component: 'neo',
       param: { name: 'neo_plugin_check', type: 'static' },
-      field: { name: 'Проверить плагины', description: 'Покажет, какие плагины не работают, и отключит их одним нажатием' },
+      field: { name: 'Проверить плагины', description: 'Покажет, что с каждым плагином. Одним нажатием отключаются только с ошибкой 404' },
       onRender: function (item) { item.on('hover:enter', checkPlugins); }
     });
   }
@@ -2255,8 +2272,8 @@
         'Без лимита папок CUB: закладки и история хранятся на этом устройстве. При включении всё из CUB переносится сюда'],
       ['neo_autoupdate', 'trigger', null, true, 'Автообновление',
         'Зоря при каждом запуске сама проверяет, скачивает новую версию и предлагает установить'],
-      ['neo_plugin_guard', 'trigger', null, true, 'Отключать неработающие плагины',
-        'Плагин, сайт которого не отвечает больше суток и трёх запусков подряд, отключается сам'],
+      ['neo_plugin_guard', 'trigger', null, true, 'Отключать удалённые плагины',
+        'Только плагин с ошибкой 404 (файла больше нет) три запуска и больше суток подряд. Остальные не трогает'],
       ['neo_downloads', 'trigger', null, true, 'Загрузки', 'Скачивать фильмы и серии на это устройство, чтобы смотреть без интернета: в карточке «Скачать», в плеере ⤓ или долгим нажатием на файл торрента'],
       // both are shown first in Settings → Плеер; each is prepended, so the torrent one goes in before
       ['neo_voice', 'select', { auto: 'Авто: Google, если работает, иначе встроенный', offline: 'Встроенный (без Google, работает на любой приставке)' }, 'auto',
