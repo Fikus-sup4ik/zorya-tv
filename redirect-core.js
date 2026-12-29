@@ -105,20 +105,41 @@
             /tizen|web0s|webos|smart-?tv/i.test(a) && !/android/i.test(a);
     }
 
-    // Прибираємо сліди старої Lampa: таймери, її саму та позначки «вже запущено» (true) у плагінів.
-    // Решту змінних не чіпаємо: серед них є системні об'єкти телевізора (xwalk, tizen…), без них не працює плеєр.
+    // Порожнє вікно для порівняння: чого в ньому немає, те додали стара Lampa та її плагіни.
+    function cleanWindow() {
+        try {
+            var f = document.createElement('iframe');
+            f.style.display = 'none';
+            document.documentElement.appendChild(f); // зникне разом зі старою сторінкою
+            return f.contentWindow || null;
+        } catch (e) { return null; }
+    }
+
+    // Позначкою «вже запущено» буває не лише true, а й 1, рядок або список завантаженого ({} чи []).
+    function isMark(v) {
+        if (typeof v === 'number' || typeof v === 'string') return true;
+        if (!v || typeof v !== 'object') return false;
+        var p = Object.getPrototypeOf(v);
+        return p === Object.prototype || p === Array.prototype || p === null;
+    }
+
+    // Прибираємо сліди старої Lampa: таймери, її саму та позначки плагінів. З позначкою, що лишилась, плагін
+    // у Зорі вважав себе вже запущеним і мовчки не працював. Функцій та системних об'єктів телевізора
+    // (xwalk, tizen…) не чіпаємо: без них не працює плеєр.
     function cleanOldApp() {
         var i, last = window.setTimeout(function () {}, 0);
         for (i = 1; i <= last; i++) { window.clearTimeout(i); window.clearInterval(i); }
+        var empty = cleanWindow();
         var names = Object.keys(window);
         for (i = 0; i < names.length; i++) {
             var n = names[i];
-            if (/^(__zorya|tizen|webapis|webos|palm)/i.test(n)) continue;
+            if (/^(\d+$|__zorya|tizen|webapis|webos|palm|xwalk|samsung|sef|lge|netcast|toast)/i.test(n)) continue;
             try {
                 var d = Object.getOwnPropertyDescriptor(window, n);
                 if (!d || !('value' in d)) continue; // вбудоване у браузер
+                var mark = d.value === true || (empty && !(n in empty) && isMark(d.value));
                 // app_time_launch, appready, show_app: з ними Зоря вважає, що вже запущена, і не стартує
-                if (d.value !== true && !/^(Lampa|lampa_settings|show_app|appready|app_time_\w+)$/.test(n)) continue;
+                if (!mark && !/^(Lampa|lampa_settings|show_app|appready|app_time_\w+)$/.test(n)) continue;
                 if (!delete window[n]) window[n] = undefined;
             } catch (e) { try { window[n] = undefined; } catch (e2) {} }
         }
