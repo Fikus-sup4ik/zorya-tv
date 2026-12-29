@@ -90,12 +90,13 @@
           lost.forEach(function (a) {
             try { if (a[1] === null) remove0.call(ls, a[0]); else set0.call(ls, a[0], a[1]); } catch (e) {}
           });
-          try {
-            set0.call(ls, SEQ, String(top));
-            set0.call(sessionStorage, 'neo_keep_back', '1');
-          } catch (e) {}
+          // the mark comes first: with a full storage the number may not fit, and without the mark
+          // the page would start over again and again
+          var marked = false;
+          try { set0.call(sessionStorage, 'neo_keep_back', '1'); marked = true; } catch (e) {}
+          try { set0.call(ls, SEQ, String(top)); } catch (e) {}
           console.log('Zorya', 'settings put back after a sudden stop:', lost.length);
-          return location.reload();
+          if (marked) return location.reload();
         }
         // what was set while the database was opening gets numbers after everything known
         if (top > start) {
@@ -305,7 +306,9 @@
   }
 
   function blockScript(node) {
-    if (!node || node.tagName !== 'SCRIPT' || !node.src || !turboOn()) return false;
+    // only scripts loaded by an address: the saved copy of a plugin (app.min.js, neo_run) carries its code
+    // inside and has no «src» attribute, it goes into the page untouched
+    if (!node || node.tagName !== 'SCRIPT' || !node.getAttribute('src') || !turboOn()) return false;
     // Lampa adds "reset=<random>" to every plugin URL, so plugins are downloaded again on each
     // start. Without it the WebView's HTTP cache serves them instantly (and revalidates them).
     if (/[?&]reset=0\.\d+/.test(node.src)) {
@@ -325,11 +328,15 @@
   (function hookScripts() {
     var append = Node.prototype.appendChild;
     var insert = Node.prototype.insertBefore;
+    // an error in here must never keep a script out of the page
+    function blocked(node) {
+      try { return blockScript(node); } catch (e) { console.error('NEO', 'script hook', e); return false; }
+    }
     Node.prototype.appendChild = function (child) {
-      return blockScript(child) ? child : append.call(this, child);
+      return blocked(child) ? child : append.call(this, child);
     };
     Node.prototype.insertBefore = function (child, ref) {
-      return blockScript(child) ? child : insert.call(this, child, ref);
+      return blocked(child) ? child : insert.call(this, child, ref);
     };
   })();
 
@@ -1711,7 +1718,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122809;
+  var ZORYA_BUILD = 2026122810;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)

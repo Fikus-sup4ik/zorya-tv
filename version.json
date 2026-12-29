@@ -1,6 +1,6 @@
 {
-  "build": 2026122809,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "05d61e0d44e42ac78b2e73e7a6ed3865e3ff8d3d14eea1bb57e8d1f9e8594c73" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "a6fa1da5a2673b83728ad1dd83740b0fed657fe8a2b47533f7c09527e3a9338e" },
-  "notes": "Плагины, выключенные прошлыми версиями: Зоря предложит включить их все одним нажатием"
+  "build": 2026122810,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "31b96cf16cee8933aae4c148aec425ce275fe78588b1d417eca8493bbae0bbab" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "99eb3c6368153e54ffc604c143c832ec828660dd9201f58fe5280405ad08cdd5" },
+  "notes": "Исправлено: плагины были в списке, но после перезапуска не работали. Теперь снова запускаются все, переустанавливать их не нужно"
 }
