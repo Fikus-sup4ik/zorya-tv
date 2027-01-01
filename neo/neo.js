@@ -859,6 +859,145 @@
     return v;
   }
 
+  /* ---- films and episodes in other players (DDD and Just inside Зоря, MX, VLC…)
+     The player gets the whole run of episodes, so it goes on to the next one by itself. A source
+     that gives its links one at a time (the link is a function) cannot be handed over whole: there
+     the player comes back at the end of an episode and Зоря opens the next one. On return the
+     episodes that were watched and the place where it stopped are written down. */
+  var extNow = null;   // what the player was given: {id, pkg, list, from, urls, at, began, data}
+  var extQueue = null; // the list an episode started by extNext belongs to
+  var extCount = 0;
+
+  function extToPlay(u) {
+    try { if (Lampa.Torserver && Lampa.Torserver.toPlayUrl) return Lampa.Torserver.toPlayUrl(u); } catch (e) {}
+    return u;
+  }
+
+  // The link of an episode as the player can open it, or '' (not known yet, or not a plain video).
+  function extUrl(item) {
+    var u = item && item.url;
+    if (typeof u !== 'string') return '';
+    // the quality chosen in the settings, as Lampa does when it starts an episode itself
+    if (item.quality && typeof item.quality === 'object' && Object.keys(item.quality).length > 1) {
+      try { u = Lampa.Player.getUrlQuality(item.quality, false) || u; } catch (e) {}
+    }
+    if (!/^https?:\/\//i.test(u) || /(youtube\.com|youtu\.be)\//i.test(u)) return '';
+    return extToPlay(u);
+  }
+
+  function extTitle(item) { return String(item && item.title || '').replace(/<[^>]*>/g, '').trim(); }
+
+  function extFind(list, data) {
+    var i, u = extUrl(data);
+    for (i = 0; i < list.length; i++) if (list[i] === data) return i;
+    for (i = 0; i < list.length; i++) if (list[i] && u && (list[i].url === data.url || extUrl(list[i]) === u)) return i;
+    for (i = 0; i < list.length; i++) if (list[i] && data.episode && list[i].episode == data.episode && list[i].season == data.season) return i;
+    return -1;
+  }
+
+  // Where to start: what is almost over starts anew (at its end the player would close at once).
+  function extPosition(data) {
+    var t = data.timeline;
+    if (!t || !(t.time > 0) || t.percent >= 90 || Lampa.Storage.field('player_timecode') === 'again') return 0;
+    return Math.round(t.time * 1000);
+  }
+
+  function extOpen(pkg, data, list) {
+    var at = Array.isArray(list) ? extFind(list, data) : -1;
+    if (at < 0) { list = [data]; at = 0; }
+    var urls = [extToPlay(data.url)], names = [extTitle(data)], from = at, size = urls[0].length, i, u;
+    if (Lampa.Storage.field('playlist_next')) {
+      // Android passes at most about half a megabyte between programs: a long list is cut
+      for (i = at + 1; i < list.length && i - at <= 80; i++) {
+        u = extUrl(list[i]);
+        if (!u || (size += u.length + 60) > 90000) break;
+        urls.push(u); names.push(extTitle(list[i]));
+      }
+      for (i = at - 1; i >= 0 && at - i <= 30; i--) {
+        u = extUrl(list[i]);
+        if (!u || (size += u.length + 60) > 110000) break;
+        urls.unshift(u); names.unshift(extTitle(list[i])); from = i;
+      }
+    }
+    extNow = { id: 'p' + (++extCount) + '.' + Date.now(), pkg: pkg, list: list, from: from, at: at, urls: urls, began: Date.now(), data: data };
+    var ok = false;
+    try {
+      if (NN.playExternal2) ok = NN.playExternal2(pkg, JSON.stringify({ id: extNow.id, url: urls[at - from], title: names[at - from], position: extPosition(data), urls: urls, names: names }));
+      else ok = NN.playExternal(pkg, urls[at - from], names[at - from], extPosition(data));
+    } catch (e) {}
+    if (!ok) extFailed(extNow);
+  }
+
+  // The player did not open: this video plays in Lampa's own player.
+  function extFailed(s) {
+    extNow = null;
+    Lampa.Noty.show('Не удалось открыть ' + (s.pkg === 'builtin.just' ? 'Just Player' : s.pkg === 'builtin.ddd' ? 'DDD' : 'выбранный плеер') + ' — играет встроенный');
+    s.data.launch_player = 'inner';
+    Lampa.Player.play(s.data);
+    if (s.list.length > 1) Lampa.Player.playlist(s.list);
+  }
+
+  function extMark(item, time, duration, done) {
+    var t = item && item.timeline;
+    if (!t) return;
+    var d = Math.round(duration || t.duration || 0);
+    if (!done && (!d || !(time > 0))) return;
+    t.duration = d;
+    t.time = done ? d : Math.min(d, Math.round(time));
+    t.percent = done ? 100 : Math.min(100, Math.round(t.time / d * 100));
+    try {
+      if (typeof t.handler === 'function') t.handler(t.percent, t.time, t.duration);
+      else if (t.hash) Lampa.Timeline.update(t);
+    } catch (e) {}
+    // TorrServer keeps the place as well (when that is switched on in its settings)
+    try { if (item.torrent_hash && typeof item.viewed === 'function') item.viewed(t.time); } catch (e) {}
+  }
+
+  function extNext(list, i) {
+    var item = list[i], waiting = false, timer = null;
+    var go = function () {
+      if (typeof item.url !== 'string' || !item.url) return; // no link: the source has said so itself
+      item.continue_play = true;
+      extQueue = list;
+      try { Lampa.Player.play(item); } finally { extQueue = null; }
+      Lampa.Player.playlist(list);
+      try { if (typeof item.callback === 'function') item.callback(); } catch (e) {}
+    };
+    if (!item) return;
+    if (typeof item.url !== 'function') return go();
+    var stop = function () { if (!waiting) return false; waiting = false; clearTimeout(timer); Lampa.Loading.stop(); return true; };
+    waiting = true;
+    Lampa.Loading.start(stop, 'Следующая серия…'); // «Назад» cancels
+    timer = setTimeout(function () { if (stop()) Lampa.Noty.show('Источник не ответил: следующая серия не открылась'); }, 30000);
+    try { item.url(function () { if (stop()) go(); }); } catch (e) { stop(); }
+  }
+
+  // Called by the Android side when the player was closed: {id, url, position, duration (ms), end}.
+  window.neoPlayerResult = function (raw) {
+    var r, s = extNow, i;
+    try { r = JSON.parse(raw); } catch (e) { return; }
+    if (!s || !r || r.id !== s.id) return; // the page was started over meanwhile
+    if (r.end === 'error') return extFailed(s);
+    extNow = null;
+    var pos = (r.position || 0) / 1000, dur = (r.duration || 0) / 1000;
+    var done = r.end === 'completion' || (!r.end && dur > 60 && pos >= dur - 10);
+    // over at once: the link did not play, going on would only run through the whole list
+    if (done && Date.now() - s.began < 5000) return;
+    if (!done && !(pos > 0)) return;
+    var n = r.url ? s.urls.indexOf(r.url) : -1;
+    if (n < 0) {
+      // said that it was over: a player that goes through the list ends by itself after the last one
+      if (r.end === 'completion') n = s.urls.length - 1;
+      else if (!r.url || s.urls.length === 1) n = s.at - s.from; // no list there (VLC): what it was started with
+      else return;
+    }
+    var now = s.from + n;
+    for (i = s.at; i < now; i++) extMark(i === s.at ? s.data : s.list[i], 0, 0, true);
+    for (i = s.at + 1; i <= now; i++) { try { if (typeof s.list[i].callback === 'function') s.list[i].callback(); } catch (e) {} }
+    extMark(now === s.at ? s.data : s.list[now], pos, dur, done);
+    if (done && Lampa.Storage.field('playlist_next') && now + 1 < s.list.length) extNext(s.list, now + 1);
+  };
+
   window.neoExternalPlayer = function (data, need) {
     var pkg = Lampa.Storage.get('neo_player', 'inner');
     if (need === 'torrent') {
@@ -866,29 +1005,23 @@
       if (tp && tp !== 'same') pkg = tp;
     }
     if (!pkg || pkg === 'inner' || !NN || !NN.playExternal || !data || typeof data.url !== 'string') return false;
-    // DDD and Just built into Зоря: always there
-    if (pkg === 'builtin.ddd' || pkg === 'builtin.just') {
-      var u = data.url; try { if (Lampa.Torserver && Lampa.Torserver.toPlayUrl) u = Lampa.Torserver.toPlayUrl(u); } catch (e) {}
-      var t = String(data.title || '').replace(/<[^>]*>/g, '').trim();
-      var ps = data.timeline && data.timeline.time > 0 ? Math.round(data.timeline.time * 1000) : 0;
-      if (NN.playExternal(pkg, u, t, ps)) return true;
-      Lampa.Noty.show('Не удалось открыть ' + (pkg === 'builtin.just' ? 'Just Player' : 'DDD') + ' — играет встроенный');
-      return false;
+    // DDD and Just built into Зоря are always there
+    if (pkg !== 'builtin.ddd' && pkg !== 'builtin.just') {
+      // The chosen player is not on this device (or none at all for «Плеер Android»): play in Lampa's own player.
+      var have = installedPlayers();
+      if (pkg === 'android.chooser' ? !have.length : !have.some(function (p) { return p.pkg === pkg; })) {
+        // Just+ / DDD inside Зоря: offer the install, this film plays in Lampa's own player meanwhile
+        if (!installPlayer(pkg)) Lampa.Noty.show('Выбранного плеера нет на устройстве — играет встроенный');
+        return false;
+      }
     }
-    // The chosen player is not on this device (or none at all for «Плеер Android»): play in Lampa's own player.
-    var have = installedPlayers();
-    if (pkg === 'android.chooser' ? !have.length : !have.some(function (p) { return p.pkg === pkg; })) {
-      // Just+ / DDD inside Зоря: offer the install, this film plays in Lampa's own player meanwhile
-      if (!installPlayer(pkg)) Lampa.Noty.show('Выбранного плеера нет на устройстве — играет встроенный');
-      return false;
-    }
-    var url = data.url;
-    try { if (Lampa.Torserver && Lampa.Torserver.toPlayUrl) url = Lampa.Torserver.toPlayUrl(url); } catch (e) {}
-    var title = String(data.title || '').replace(/<[^>]*>/g, '').trim();
-    var pos = data.timeline && data.timeline.time > 0 ? Math.round(data.timeline.time * 1000) : 0;
-    if (NN.playExternal(pkg, url, title, pos)) return true;
-    Lampa.Noty.show('Не удалось открыть выбранный плеер — играет встроенный');
-    return false;
+    var list = data.playlist && data.playlist.length ? data.playlist : extQueue;
+    // many sources give the episode list right after play(): open the player a moment later
+    setTimeout(function () {
+      if (!list) { try { list = Lampa.PlayerPlaylist.get(); } catch (e) {} }
+      extOpen(pkg, data, list);
+    }, 0);
+    return true;
   };
 
   function armSleep() {
@@ -1718,7 +1851,7 @@
 
   // This build of the app (neo.js is carried inside each APK and exe). When publishing, raise it
   // and put the same number in version.json on the site (docs/HANDOFF.md, «Как публиковать»).
-  var ZORYA_BUILD = 2026122810;
+  var ZORYA_BUILD = 2027010101;
   var UPDATE_URL = 'https://fikus-sup4ik.github.io/zorya-tv/version.json';
 
   // The app's updater: the Android bridge, or the computer app's server (desktopDl base)

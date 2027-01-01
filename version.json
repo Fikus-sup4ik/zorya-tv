@@ -1,6 +1,6 @@
 {
-  "build": 2026122810,
-  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "31b96cf16cee8933aae4c148aec425ce275fe78588b1d417eca8493bbae0bbab" },
-  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "99eb3c6368153e54ffc604c143c832ec828660dd9201f58fe5280405ad08cdd5" },
-  "notes": "Исправлено: плагины были в списке, но после перезапуска не работали. Теперь снова запускаются все, переустанавливать их не нужно"
+  "build": 2027010101,
+  "apk": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV.apk", "sha256": "c6a4c972e5f43033a1a80808fd11d47b4c9dbd7e51b404d651969c2abb2dc39b" },
+  "exe": { "url": "https://fikus-sup4ik.github.io/zorya-tv/ZORYA-TV-setup.exe", "sha256": "c85102cd55a4e6328437d138e0373f932ab113aedc6e065d4d7b1c861f169386" },
+  "notes": "Следующая серия включается сама и в других плеерах: DDD, Just Player, VLC. Просмотренные серии и место остановки сохраняются"
 }
